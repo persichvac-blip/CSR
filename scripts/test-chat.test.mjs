@@ -301,11 +301,11 @@ describe("live FAQ articles", () => {
     expect(text).not.toMatch(/\$\d/);
   });
 
-  test("MERV guidance follows live site (MERV 8 / 5–8, not highest)", () => {
+  test("MERV guidance is mid-range 8 to 11 per Kevin (not highest)", () => {
     const { reply: text } = reply("What MERV rating should I use?");
-    expect(text).toMatch(/MERV 8/);
-    expect(text).toMatch(/MERV 5–8|MERV 5-8/);
-    expect(text.toLowerCase()).toMatch(/merv 13/);
+    expect(text).toMatch(/MERV 8 to 11|MERV 8–11|8 to 11/);
+    expect(text.toLowerCase()).toMatch(/mid-range|highest/);
+    expect(text.toLowerCase()).not.toMatch(/merv 5[–-]8/);
     expect(text).not.toMatch(/\$\d/);
   });
 
