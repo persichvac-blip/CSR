@@ -4,14 +4,16 @@
   "shortName": "Persic Heating & Air",
   "address": "1317 John Deere Cir, Madison SD",
   "phone": "(605) 531-0945",
+  "phoneTel": "tel:+16055310945",
   "hours": {
-    "weekdays": "Monday–Friday, 8 AM–5 PM Central Time",
+    "weekdays": "Monday\u2013Friday, 8 AM\u20135 PM Central Time",
     "weekend": "Saturday and Sunday closed",
     "timezone": "Central Time"
   },
   "website": "https://persichvac.com",
+  "membershipsUrl": "https://persichvac.com/memberships",
   "scheduleNowUrl": "PLACEHOLDER_REPLACE_WITH_REAL_SCHEDULE_NOW_URL",
-  "_scheduleNowUrlNote": "PLACEHOLDER — Kevin will supply the real Schedule Now URL. Do not invent one.",
+  "_scheduleNowUrlNote": "PLACEHOLDER \u2014 Kevin will supply the real Schedule Now URL. Do not invent one.",
   "serviceArea": {
     "summary": "Madison and the surrounding lake-country towns in South Dakota, plus Lake County and Brookings County",
     "towns": [
@@ -33,12 +35,24 @@
       "Wentworth",
       "Dell Rapids"
     ],
-    "counties": ["Lake County", "Brookings County"]
+    "counties": [
+      "Lake County",
+      "Brookings County"
+    ]
   },
   "memberships": {
-    "Essentials": { "monthly": 16, "yearly": 176 },
-    "Comfort": { "monthly": 27, "yearly": 297 },
-    "Elite": { "monthly": 38, "yearly": 418 }
+    "Essentials": {
+      "monthly": 16,
+      "yearly": 176
+    },
+    "Comfort": {
+      "monthly": 27,
+      "yearly": 297
+    },
+    "Elite": {
+      "monthly": 38,
+      "yearly": 418
+    }
   },
   "essentialsPitch": "Essentials members get 2 maintenance visits a year, priority scheduling, and 10% off repairs for $16/mo or $176/yr.",
   "retiredMembershipNames": [
@@ -51,7 +65,14 @@
   "installFacts": {
     "freeReplacementEstimate": true,
     "freeFirstYearMaintenance": true,
-    "fiveYearLaborWarranty": "Free 5-year labor warranty only on a full AC + furnace (or heat pump + furnace) install, on top of the manufacturer's parts warranty — not on AC-only or furnace-only jobs."
+    "fiveYearLaborWarranty": "Free 5-year labor warranty only on a full AC + furnace (or heat pump + furnace) install, on top of the manufacturer's parts warranty \u2014 not on AC-only or furnace-only jobs."
   },
-  "googleRating": "5.0"
+  "googleRating": "5.0",
+  "simpleFaq": {
+    "filterChange": "Check your furnace filter monthly and replace it every 1\u20133 months (30\u201390 days). Pets, foot traffic, and how hard the furnace works through a South Dakota winter all affect how often.",
+    "merv": "For most homes, a mid-range MERV filter \u2014 often about MERV 8 to 11 \u2014 is a solid everyday choice. Higher isn't always better: don't buy the highest MERV you can find unless your furnace is set up for it, because very high MERV filters can restrict airflow. Always match the exact filter size for your unit.",
+    "ductCleaning": "For most Madison-area homes, we recommend professional duct cleaning about every 3 years. Sooner after remodeling, water damage, pests, or heavy dust. Happy to talk it through, or use Schedule Now for a visit.",
+    "refrigerant": "Refrigerant (sometimes still called Freon) is handled by licensed techs. Low charge usually means a leak that needs finding and fixing \u2014 I won't guess amounts or quote a price here. Use Schedule Now or leave a callback if your system isn't cooling right.",
+    "winterPrep": "Before cold weather, change the filter, keep the furnace area clear, and make sure vents aren't blocked. A fall tune-up is a good idea if you haven't had one. Schedule Now if you'd like us to check it."
+  }
 }
