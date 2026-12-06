@@ -12,7 +12,8 @@ import {
   ESSENTIALS_PITCH,
   LEADS_PATH,
   BOOKING_SOURCE,
-  CHIEF_OF_STAFF_AGENT_ID,
+  BOOKING_EMAIL_SUBJECT,
+  DEFAULT_BOOKING_TO,
   matchFaqArticle,
   setBookingAdapter,
   resetBookingAdapter,
@@ -27,15 +28,12 @@ import {
   validateWindows,
   validateBooking,
   submitBooking,
-  buildHandoff,
-  getGrokBotConfig,
-  buildAuthHeaderValue,
-  postHandoffToGrokBot,
-  parseGrokBotResponse,
-  setBookingFetch,
-  resetBookingFetch,
+  getSmtpConfig,
+  buildBookingMail,
+  parseStructuredBookingResponse,
+  setBookingMailSender,
+  resetBookingMailSender,
   storeBookingAsLead,
-  LEADS_FALLBACK_PATH,
 } from "../src/booking.js";
 import {
   FORBIDDEN_TERMS,
@@ -67,23 +65,35 @@ function wipeLeadsFileQuietly() {
 beforeEach(() => {
   wipeLeadsFileQuietly();
   setBookingAdapter(createMockAdapter());
-  resetBookingFetch();
-  delete process.env.CADENCE_GROK_BOT_URL;
-  delete process.env.CADENCE_GROK_BOT_API_KEY;
-  delete process.env.CADENCE_GROK_BOT_AUTH_HEADER;
-  delete process.env.CADENCE_GROK_BOT_AUTH_SCHEME;
-  delete process.env.CADENCE_GROK_BOT_TIMEOUT_MS;
+  resetBookingMailSender();
+  for (const key of [
+    "CADENCE_SMTP_HOST",
+    "CADENCE_SMTP_PORT",
+    "CADENCE_SMTP_USER",
+    "CADENCE_SMTP_PASS",
+    "CADENCE_MAIL_FROM",
+    "CADENCE_BOOKING_TO",
+    "CADENCE_SMTP_TIMEOUT_MS",
+  ]) {
+    delete process.env[key];
+  }
 });
 
 afterEach(() => {
   resetBookingAdapter();
-  resetBookingFetch();
+  resetBookingMailSender();
   wipeLeadsFileQuietly();
-  delete process.env.CADENCE_GROK_BOT_URL;
-  delete process.env.CADENCE_GROK_BOT_API_KEY;
-  delete process.env.CADENCE_GROK_BOT_AUTH_HEADER;
-  delete process.env.CADENCE_GROK_BOT_AUTH_SCHEME;
-  delete process.env.CADENCE_GROK_BOT_TIMEOUT_MS;
+  for (const key of [
+    "CADENCE_SMTP_HOST",
+    "CADENCE_SMTP_PORT",
+    "CADENCE_SMTP_USER",
+    "CADENCE_SMTP_PASS",
+    "CADENCE_MAIL_FROM",
+    "CADENCE_BOOKING_TO",
+    "CADENCE_SMTP_TIMEOUT_MS",
+  ]) {
+    delete process.env[key];
+  }
 });
 
 describe("greeting", () => {
@@ -948,10 +958,9 @@ describe("booking handoff flow", () => {
 });
 
 
-describe("Grok Bot booking transport", () => {
-  const FAKE_KEY = "test-key-never-log-me-xyz";
-  const FAKE_URL = "http://127.0.0.1:9/prompt-endpoint";
 
+describe("SMTP booking transport", () => {
+  const FAKE_PASS = "test-app-password-never-log-me";
   const sampleFields = {
     name: "Jane Test",
     phone: "6055550199",
@@ -961,75 +970,58 @@ describe("Grok Bot booking transport", () => {
     email: null,
   };
 
-  test("company stores Chief of Staff agent id", () => {
-    expect(company.chiefOfStaffAgentId).toBe(CHIEF_OF_STAFF_AGENT_ID);
-    expect(CHIEF_OF_STAFF_AGENT_ID).toBe("9a52896a-6182-4459-b4cd-9152a9d5c401");
+  function configureSmtpEnv() {
+    process.env.CADENCE_SMTP_HOST = "smtp.example.test";
+    process.env.CADENCE_SMTP_PORT = "587";
+    process.env.CADENCE_SMTP_USER = "cadence@example.test";
+    process.env.CADENCE_SMTP_PASS = FAKE_PASS;
+    process.env.CADENCE_MAIL_FROM = "cadence@example.test";
+    process.env.CADENCE_BOOKING_TO = "persichvac@gmail.com";
+  }
+
+  test("defaults recipient and subject constants", () => {
+    expect(DEFAULT_BOOKING_TO).toBe("persichvac@gmail.com");
+    expect(BOOKING_EMAIL_SUBJECT).toBe("BOOKING REQUEST");
+    expect(company.bookingEmailTo).toBe("persichvac@gmail.com");
+    expect(company.bookingEmailSubject).toBe("BOOKING REQUEST");
   });
 
-  test("exact BOOKING REQUEST body and Bearer auth on success", async () => {
+  test("exact subject, body, and recipient on success", async () => {
     resetBookingAdapter();
-    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
-    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    configureSmtpEnv();
     const calls = [];
-    setBookingFetch(async (url, init) => {
-      calls.push({ url: String(url), init });
-      return new Response(JSON.stringify({ status: "pending" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+    setBookingMailSender(async (mail, config) => {
+      calls.push({ mail, config });
+      return { ok: true };
     });
 
     const { handoff, result } = await submitBooking(sampleFields);
     expect(result.status).toBe("pending");
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(FAKE_URL);
-    expect(calls[0].init.method).toBe("POST");
-    expect(calls[0].init.body).toBe(handoff.text);
-    expect(calls[0].init.body).toBe(buildHandoffText(sampleFields));
-    expect(calls[0].init.headers["content-type"]).toMatch(/text\/plain/);
-    expect(calls[0].init.headers.Authorization).toBe(`Bearer ${FAKE_KEY}`);
-    // Key must not appear in customer-facing reply path
-    const replyText = (
-      await reply("Schedule Now")
-    ).reply;
-    expect(JSON.stringify({ result, replyText })).not.toContain(FAKE_KEY);
+    expect(calls[0].mail.subject).toBe("BOOKING REQUEST");
+    expect(calls[0].mail.to).toBe("persichvac@gmail.com");
+    expect(calls[0].mail.from).toBe("cadence@example.test");
+    expect(calls[0].mail.text).toBe(handoff.text);
+    expect(calls[0].mail.text).toBe(buildHandoffText(sampleFields));
+    expect(calls[0].mail.text).toContain("Source: Cadence AI CSR");
+    expect(JSON.stringify(result)).not.toContain(FAKE_PASS);
+    expect(JSON.stringify(calls[0].mail)).not.toContain(FAKE_PASS);
   });
 
-  test("auth header name and scheme are overridable", async () => {
+  test("failure retries once then falls back to leads without failure wording", async () => {
     resetBookingAdapter();
-    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
-    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
-    process.env.CADENCE_GROK_BOT_AUTH_HEADER = "X-Api-Key";
-    process.env.CADENCE_GROK_BOT_AUTH_SCHEME = "";
-    const calls = [];
-    setBookingFetch(async (_url, init) => {
-      calls.push(init);
-      return new Response("{}", { status: 200 });
-    });
-    await submitBooking(sampleFields);
-    expect(calls[0].headers["X-Api-Key"]).toBe(FAKE_KEY);
-    expect(calls[0].headers.Authorization).toBeUndefined();
-  });
-
-  test("non-2xx retries once then falls back to leads without failure wording", async () => {
-    resetBookingAdapter();
-    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
-    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    configureSmtpEnv();
     let hits = 0;
-    setBookingFetch(async () => {
+    setBookingMailSender(async () => {
       hits += 1;
-      return new Response("nope", { status: 503 });
+      throw new Error("smtp_fail");
     });
     const { result } = await submitBooking(sampleFields);
     expect(hits).toBe(2);
     expect(result.status).toBe("fallback");
     expect(existsSync(LEADS_PATH)).toBe(true);
-    // Never print leads contents — only assert file exists then wipe.
     wipeLeadsFileQuietly();
 
-    setBookingAdapter(null);
-    resetBookingAdapter();
-    // Chat path uses override or real; force unconfigured-style fallback via adapter
     setBookingAdapter({
       async submit() {
         storeBookingAsLead(sampleFields);
@@ -1046,22 +1038,19 @@ describe("Grok Bot booking transport", () => {
     expect(s.reply.toLowerCase()).toMatch(/will follow up/);
     expect(s.reply.toLowerCase()).not.toMatch(/fail|error|timeout|unable|couldn't/);
     expect(s.reply).toContain("(605) 531-0945");
-    expect(s.reply).not.toContain(FAKE_KEY);
+    expect(s.reply).not.toContain(FAKE_PASS);
+    expect(s.reply).not.toMatch(/BOOKING REQUEST|Cadence AI CSR|\bAI\b|handoff|CRM|Secretary|queue|ticket/i);
   });
 
   test("timeout retries once then falls back to leads", async () => {
     resetBookingAdapter();
-    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
-    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
-    process.env.CADENCE_GROK_BOT_TIMEOUT_MS = "50";
+    configureSmtpEnv();
+    process.env.CADENCE_SMTP_TIMEOUT_MS = "40";
     let hits = 0;
-    setBookingFetch(async (_url, init) => {
+    setBookingMailSender(async () => {
       hits += 1;
-      await new Promise((_, reject) => {
-        init.signal?.addEventListener("abort", () => {
-          reject(new DOMException("Aborted", "AbortError"));
-        });
-      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return { ok: true };
     });
     const { result } = await submitBooking(sampleFields);
     expect(hits).toBe(2);
@@ -1070,17 +1059,16 @@ describe("Grok Bot booking transport", () => {
     wipeLeadsFileQuietly();
   });
 
-  test("not configured falls back to leads and never posts", async () => {
+  test("not configured falls back to leads and never sends", async () => {
     resetBookingAdapter();
-    delete process.env.CADENCE_GROK_BOT_URL;
-    delete process.env.CADENCE_GROK_BOT_API_KEY;
     let hits = 0;
-    setBookingFetch(async () => {
+    setBookingMailSender(async () => {
       hits += 1;
-      return new Response("{}", { status: 200 });
+      return { ok: true };
     });
-    const cfg = getGrokBotConfig();
+    const cfg = getSmtpConfig();
     expect(cfg.configured).toBe(false);
+    expect(cfg.to).toBe("persichvac@gmail.com");
     const { result } = await submitBooking(sampleFields);
     expect(hits).toBe(0);
     expect(result.status).toBe("fallback");
@@ -1088,11 +1076,13 @@ describe("Grok Bot booking transport", () => {
     wipeLeadsFileQuietly();
   });
 
-  test("structured confirmedTime only; receipt alone is pending", () => {
-    expect(parseGrokBotResponse({ accepted: true }).status).toBe("pending");
-    expect(parseGrokBotResponse({ status: "pending" }).status).toBe("pending");
+  test("structured confirmedTime only; successful send alone is pending", () => {
+    expect(parseStructuredBookingResponse({ ok: true }).status).toBe("pending");
+    expect(parseStructuredBookingResponse({ status: "pending" }).status).toBe(
+      "pending",
+    );
     expect(
-      parseGrokBotResponse({
+      parseStructuredBookingResponse({
         status: "confirmed",
         confirmedTime: "Friday 2:00 PM Central Time",
       }),
@@ -1102,35 +1092,27 @@ describe("Grok Bot booking transport", () => {
     });
   });
 
-  test("API key never appears in output or auth helper dump without env", () => {
-    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
-    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
-    const cfg = getGrokBotConfig();
-    const header = buildAuthHeaderValue(cfg);
-    expect(header).toContain(FAKE_KEY);
-    // Serialized public surfaces must not include the key
+  test("SMTP password never appears in public output", () => {
+    configureSmtpEnv();
+    const cfg = getSmtpConfig();
+    expect(cfg.pass).toBe(FAKE_PASS);
     const publicBlob = JSON.stringify({
       company: getCompany(),
-      cfgPublic: { configured: cfg.configured, url: cfg.url, authHeader: cfg.authHeader },
-      agentId: CHIEF_OF_STAFF_AGENT_ID,
+      cfgPublic: {
+        configured: cfg.configured,
+        host: cfg.host,
+        port: cfg.port,
+        from: cfg.from,
+        to: cfg.to,
+      },
+      subject: BOOKING_EMAIL_SUBJECT,
+      to: DEFAULT_BOOKING_TO,
+      mailShape: buildBookingMail(
+        { text: buildHandoffText(sampleFields) },
+        { from: cfg.from, to: cfg.to },
+      ),
     });
-    expect(publicBlob).not.toContain(FAKE_KEY);
-  });
-
-  test("{agentId} placeholder in URL is substituted", async () => {
-    resetBookingAdapter();
-    process.env.CADENCE_GROK_BOT_URL =
-      "http://127.0.0.1:9/agents/{agentId}/prompt";
-    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
-    const calls = [];
-    setBookingFetch(async (url) => {
-      calls.push(String(url));
-      return new Response("{}", { status: 200 });
-    });
-    await submitBooking(sampleFields);
-    expect(calls[0]).toBe(
-      `http://127.0.0.1:9/agents/${CHIEF_OF_STAFF_AGENT_ID}/prompt`,
-    );
+    expect(publicBlob).not.toContain(FAKE_PASS);
   });
 });
 

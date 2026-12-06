@@ -32,11 +32,12 @@ import {
   setBookingAdapter,
   resetBookingAdapter,
   createMockAdapter,
-  createGrokBotAdapter,
+  createSmtpAdapter,
   getBookingAdapter,
-  getGrokBotConfig,
+  getSmtpConfig,
   BOOKING_SOURCE,
-  CHIEF_OF_STAFF_AGENT_ID,
+  BOOKING_EMAIL_SUBJECT,
+  DEFAULT_BOOKING_TO,
 } from "./booking.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -880,7 +881,8 @@ export {
   ESSENTIALS_PITCH,
   LEADS_PATH,
   BOOKING_SOURCE,
-  CHIEF_OF_STAFF_AGENT_ID,
+  BOOKING_EMAIL_SUBJECT,
+  DEFAULT_BOOKING_TO,
   phoneAction,
   scheduleAction,
   validateLead,
@@ -890,7 +892,7 @@ export {
   setBookingAdapter,
   resetBookingAdapter,
   createMockAdapter,
-  createGrokBotAdapter,
+  createSmtpAdapter,
   getBookingAdapter,
-  getGrokBotConfig,
+  getSmtpConfig,
 };

@@ -1,11 +1,12 @@
 /**
- * Booking handoff builder + Grok Bot prompt transport.
+ * Booking handoff builder + free SMTP transport.
  * Handoff text is INTERNAL ONLY — never show it to customers.
- * Never log API keys. Fake data in tests only; never print data/leads.jsonl.
+ * Never log SMTP passwords. Fake data in tests only; never print data/leads.jsonl.
  */
 
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import nodemailer from "nodemailer";
 import {
   validateName,
   validatePhone,
@@ -24,20 +25,19 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
 export const LEADS_FALLBACK_PATH = join(ROOT, "data", "leads.jsonl");
 
-/** Official Chief of Staff agent id (prompt routing target). */
-export const CHIEF_OF_STAFF_AGENT_ID = "9a52896a-6182-4459-b4cd-9152a9d5c401";
-
 export const BOOKING_SOURCE = "Cadence AI CSR";
+export const BOOKING_EMAIL_SUBJECT = "BOOKING REQUEST";
+export const DEFAULT_BOOKING_TO = "persichvac@gmail.com";
 export const WINDOWS_MAX = 200;
 export const EMAIL_MAX = 120;
-export const GROK_BOT_TIMEOUT_MS = 4_000;
+export const SMTP_TIMEOUT_MS = 4_000;
 
 /** @typedef {{ status: 'options'|'confirmed'|'pending'|'fallback'|'error', options?: string[], confirmedTime?: string|null, error?: string }} BookingAdapterResult */
 /** @typedef {{ submit: (handoff: object, context?: object) => Promise<BookingAdapterResult> }} BookingAdapter */
 
 let overrideAdapter = null;
-/** Optional fetch inject for tests. */
-let overrideFetch = null;
+/** @type {null | ((mail: object, config: object) => Promise<unknown>)} */
+let overrideMailSender = null;
 
 /**
  * Tests inject a mock adapter (no network).
@@ -51,13 +51,16 @@ export function resetBookingAdapter() {
   overrideAdapter = null;
 }
 
-/** @param {typeof fetch | null} fn */
-export function setBookingFetch(fn) {
-  overrideFetch = fn;
+/**
+ * Tests inject a mock SMTP send function (no real network).
+ * @param {null | ((mail: object, config: object) => Promise<unknown>)} fn
+ */
+export function setBookingMailSender(fn) {
+  overrideMailSender = fn;
 }
 
-export function resetBookingFetch() {
-  overrideFetch = null;
+export function resetBookingMailSender() {
+  overrideMailSender = null;
 }
 
 export function validateZip(raw) {
@@ -129,12 +132,9 @@ export function buildHandoffText(fields) {
 
 export function buildHandoff(fields) {
   const phone = normalizePhone(fields.phone) || String(fields.phone || "");
-  const windows =
-    fields.selectedOption || fields.windows
-      ? fields.selectedOption
-        ? String(fields.selectedOption)
-        : fields.windows
-      : fields.windows;
+  const windows = fields.selectedOption
+    ? String(fields.selectedOption)
+    : fields.windows;
   return {
     name: fields.name,
     phone,
@@ -215,72 +215,57 @@ export function storeBookingAsLead(fields, leadsPath = LEADS_FALLBACK_PATH) {
 }
 
 /**
- * Resolve Grok Bot prompt transport from env. Never invent a live URL.
- * CADENCE_GROK_BOT_URL must be the full prompt endpoint (Kevin supplies),
- * or may include `{agentId}` which we substitute from config.
- *
- * Auth default: Authorization: Bearer <key>
- * Override header name with CADENCE_GROK_BOT_AUTH_HEADER
- * Override scheme with CADENCE_GROK_BOT_AUTH_SCHEME (empty = raw key value)
+ * SMTP config from env. Credentials never logged.
+ * A Gmail app password works for SMTP when host is smtp.gmail.com.
  */
-export function getGrokBotConfig(env = process.env) {
-  const agentId = (
-    env.CADENCE_GROK_BOT_AGENT_ID ||
-    CHIEF_OF_STAFF_AGENT_ID
-  ).trim();
-  let url = (env.CADENCE_GROK_BOT_URL || "").trim();
-  if (url) {
-    url = url.replaceAll("{agentId}", agentId);
-  }
-  const apiKey = (env.CADENCE_GROK_BOT_API_KEY || "").trim();
-  const authHeader = (env.CADENCE_GROK_BOT_AUTH_HEADER || "Authorization").trim();
-  const authSchemeRaw = env.CADENCE_GROK_BOT_AUTH_SCHEME;
-  const authScheme =
-    authSchemeRaw === undefined || authSchemeRaw === null
-      ? "Bearer"
-      : String(authSchemeRaw).trim();
-  const timeoutMs = Number(env.CADENCE_GROK_BOT_TIMEOUT_MS || GROK_BOT_TIMEOUT_MS);
-  const configured = Boolean(url && apiKey);
+export function getSmtpConfig(env = process.env) {
+  const host = (env.CADENCE_SMTP_HOST || "").trim();
+  const portRaw = (env.CADENCE_SMTP_PORT || "587").trim();
+  const port = Number(portRaw);
+  const user = (env.CADENCE_SMTP_USER || "").trim();
+  const pass = (env.CADENCE_SMTP_PASS || "").trim();
+  const from = (env.CADENCE_MAIL_FROM || "").trim();
+  const to = (env.CADENCE_BOOKING_TO || DEFAULT_BOOKING_TO).trim() || DEFAULT_BOOKING_TO;
+  const timeoutMs = Number(env.CADENCE_SMTP_TIMEOUT_MS || SMTP_TIMEOUT_MS);
+  const configured = Boolean(host && user && pass && from);
   return {
     configured,
-    url: url || null,
-    agentId,
-    apiKey: configured ? apiKey : null,
-    authHeader: authHeader || "Authorization",
-    authScheme,
-    timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : GROK_BOT_TIMEOUT_MS,
+    host: host || null,
+    port: Number.isFinite(port) && port > 0 ? port : 587,
+    user: configured ? user : null,
+    pass: configured ? pass : null,
+    from: from || null,
+    to,
+    timeoutMs:
+      Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : SMTP_TIMEOUT_MS,
   };
 }
 
-/**
- * Build auth header value without logging the key.
- */
-export function buildAuthHeaderValue(config) {
-  const key = config.apiKey || "";
-  if (!config.authScheme) return key;
-  return `${config.authScheme} ${key}`.trim();
-}
-
-function doFetch(url, init) {
-  const fn = overrideFetch || globalThis.fetch;
-  return fn(url, init);
-}
-
-async function fetchOnce(url, init, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await doFetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+function withTimeout(promiseFactory, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("smtp_timeout"));
+    }, timeoutMs);
+    Promise.resolve()
+      .then(promiseFactory)
+      .then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      );
+  });
 }
 
 /**
- * Parse a structured connector response. POST receipt alone is NOT confirmation.
- * Only status/confirmedTime/options fields count.
+ * Parse a structured adapter/mailer response.
+ * A successful send alone is NOT confirmation — only explicit confirmedTime.
  */
-export function parseGrokBotResponse(data) {
+export function parseStructuredBookingResponse(data) {
   if (!data || typeof data !== "object") {
     return { status: "pending", confirmedTime: null };
   }
@@ -290,52 +275,66 @@ export function parseGrokBotResponse(data) {
   if (data.status === "confirmed" && data.confirmedTime) {
     return { status: "confirmed", confirmedTime: String(data.confirmedTime) };
   }
-  if (data.confirmedTime && data.status !== "pending") {
-    // Explicit confirmedTime field without contradicting pending
-    if (data.status === "confirmed" || data.confirmed === true) {
-      return { status: "confirmed", confirmedTime: String(data.confirmedTime) };
-    }
-  }
-  if (Array.isArray(data.options) && data.options.length && data.status === "options") {
-    return { status: "options", options: data.options.slice(0, 3).map(String) };
+  if (
+    data.confirmedTime &&
+    (data.status === "confirmed" || data.confirmed === true)
+  ) {
+    return { status: "confirmed", confirmedTime: String(data.confirmedTime) };
   }
   return { status: "pending", confirmedTime: null };
 }
 
 /**
- * POST exact BOOKING REQUEST text to the configured Grok Bot prompt endpoint.
- * Retries once on failure/timeout. Never logs the API key.
+ * Build the outbound mail object (exact BOOKING REQUEST body).
  */
-export async function postHandoffToGrokBot(handoff, config) {
-  const bodyText = handoff.text;
-  const headers = {
-    "content-type": "text/plain; charset=utf-8",
-    [config.authHeader]: buildAuthHeaderValue(config),
+export function buildBookingMail(handoff, config) {
+  return {
+    from: config.from,
+    to: config.to,
+    subject: BOOKING_EMAIL_SUBJECT,
+    text: handoff.text,
   };
-  const init = {
-    method: "POST",
-    headers,
-    body: bodyText,
-  };
+}
 
+async function sendViaNodemailer(mail, config) {
+  const transporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.port === 465,
+    auth: {
+      user: config.user,
+      pass: config.pass,
+    },
+    connectionTimeout: config.timeoutMs,
+    greetingTimeout: config.timeoutMs,
+    socketTimeout: config.timeoutMs,
+  });
+  try {
+    await transporter.sendMail(mail);
+  } finally {
+    transporter.close?.();
+  }
+}
+
+/**
+ * Email exact BOOKING REQUEST text. Retries once on failure/timeout.
+ * Never logs the SMTP password.
+ */
+export async function sendHandoffEmail(handoff, config) {
+  const mail = buildBookingMail(handoff, config);
   let lastError = "transport_error";
+
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await fetchOnce(config.url, init, config.timeoutMs);
-      if (!res.ok) {
-        lastError = `http_${res.status}`;
-        continue;
-      }
-      const raw = await res.text();
-      let data = null;
-      if (raw && raw.trim()) {
-        try {
-          data = JSON.parse(raw);
-        } catch {
-          data = null;
+      const result = await withTimeout(async () => {
+        if (overrideMailSender) {
+          return overrideMailSender(mail, config);
         }
-      }
-      return parseGrokBotResponse(data);
+        await sendViaNodemailer(mail, config);
+        return { ok: true };
+      }, config.timeoutMs);
+
+      return parseStructuredBookingResponse(result);
     } catch {
       lastError = "timeout_or_network";
     }
@@ -379,26 +378,26 @@ export function createMockAdapter() {
 }
 
 /**
- * Adapter that POSTs handoff text to Grok Bot when env is configured.
+ * Adapter that emails the handoff when SMTP env is configured.
  */
-export function createGrokBotAdapter(config = getGrokBotConfig()) {
+export function createSmtpAdapter(config = getSmtpConfig()) {
   return {
     async submit(handoff) {
       if (!config.configured) {
         return { status: "error", error: "not_configured" };
       }
-      return postHandoffToGrokBot(handoff, config);
+      return sendHandoffEmail(handoff, config);
     },
   };
 }
 
 export function getBookingAdapter() {
   if (overrideAdapter) return overrideAdapter;
-  return createGrokBotAdapter(getGrokBotConfig());
+  return createSmtpAdapter(getSmtpConfig());
 }
 
 /**
- * Submit a built handoff. On missing config / POST failure / timeout:
+ * Submit a built handoff. On missing config / send failure / timeout:
  * quietly store via data/leads.jsonl and return status "fallback"
  * (customer hears follow-up language — never a failure message).
  *
@@ -416,13 +415,13 @@ export async function submitBooking(fields, context = {}) {
     return { handoff, result };
   }
 
-  const config = getGrokBotConfig();
+  const config = getSmtpConfig();
   if (!config.configured) {
     storeBookingAsLead(fields);
     return { handoff, result: { status: "fallback" } };
   }
 
-  const result = await postHandoffToGrokBot(handoff, config);
+  const result = await sendHandoffEmail(handoff, config);
   if (result.status === "error") {
     storeBookingAsLead({
       ...fields,
