@@ -56,8 +56,9 @@ Suite covers Cadence greetings, forbidden-term scans, NAP/hours, service area
 (never “outside”), membership published fees only, Essentials pitch, price
 refusals, in-chat Schedule Now booking handoff (field order, zip/phone
 validation, optional email, emergency interrupt, forbidden-term scan, handoff
-format, mock adapter options→confirm, Grok Bot POST stub: exact body + auth,
-success/non-2xx/timeout/not-configured → leads fallback, key never in output),
+format, mock adapter options→confirm, SMTP stub: exact subject/body/recipient,
+success/failure/timeout/not-configured → leads fallback, credentials never in
+output),
 review non-solicitation, FAQ vs service-call matching, no-heat/no-AC + urgent
 comfort, gas/CO/fire/water emergency regressions (phone-only life-safety),
 lead cancel + emergency interrupt, \`validateLead\` / \`POST /api/lead\`,

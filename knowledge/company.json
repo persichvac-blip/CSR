@@ -13,9 +13,9 @@
   "website": "https://persichvac.com",
   "membershipsUrl": "https://persichvac.com/memberships",
   "scheduleNowUrl": null,
-  "_scheduleNowUrlNote": "Schedule Now is an in-chat booking flow (src/booking.js). Handoff POSTs to Chief of Staff via CADENCE_GROK_BOT_URL + CADENCE_GROK_BOT_API_KEY (see .env.example).",
-  "chiefOfStaffAgentId": "9a52896a-6182-4459-b4cd-9152a9d5c401",
-  "chiefOfStaffAgentName": "Chief of Staff",
+  "_scheduleNowUrlNote": "Schedule Now is an in-chat booking flow (src/booking.js). Completed handoffs email BOOKING REQUEST via free SMTP (see .env.example).",
+  "bookingEmailTo": "persichvac@gmail.com",
+  "bookingEmailSubject": "BOOKING REQUEST",
   "serviceArea": {
     "summary": "Madison and the surrounding lake-country towns in South Dakota, plus Lake County and Brookings County",
     "towns": [
