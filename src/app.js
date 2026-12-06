@@ -51,6 +51,11 @@ a{color:var(--brand-dark)}
 .composer button:hover{background:var(--brand-dark)}
 .hint{font-size:.85rem;color:var(--muted);padding:0 2px 8px}
 .demo-note{padding:10px 18px;font-size:.9rem;color:var(--muted);background:#fff;border-bottom:1px solid var(--line)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:600;font-size:.92rem;background:var(--brand);color:#00344d}
+.actions a.schedule,.actions a.link{background:#1769aa;color:#fff}
+.actions a.phone{background:var(--brand);color:#00344d}
+@media (max-width:420px){.main{padding:10px}.msg{max-width:95%}.composer{flex-wrap:wrap}.composer button{width:100%}}
 `;
 }
 
@@ -70,16 +75,16 @@ function chatPage({ embed = false } = {}) {
 <body>
 <div class="shell">
   <header class="top">
-    <div class="mono" aria-hidden="true">PH</div>
-    <div class="brand">${company.shortName}<span>${company.displayName} · Home. Comfort. Quality. Local.</span></div>
+    <div class="mono" aria-hidden="true">C</div>
+    <div class="brand">${company.displayName}<span>${company.shortName} · Home. Comfort. Quality. Local.</span></div>
   </header>
   ${
     embed
       ? ""
-      : `<div class="demo-note">Local demo. Widget embed: load <code>/widget.js</code> on a page. Schedule Now URL is a placeholder until Kevin sets it.</div>`
+      : `<div class="demo-note">LOCAL DEMO ONLY — not on persichvac.com. Widget embed: load <code>/widget.js</code>. Schedule Now URL is a placeholder until Kevin sets it.</div>`
   }
   <main class="main">
-    <div class="hint">Ask about hours, memberships, Schedule Now, or a callback. Emergencies: call ${company.phone}.</div>
+    <div class="hint">Ask about hours, memberships, Schedule Now, or a callback. Emergencies: call ${company.phone}. Repair prices are not quoted in chat.</div>
     <div id="chat" class="chat" role="log" aria-live="polite"></div>
     <form class="composer" id="form">
       <label class="visually-hidden" for="msg" style="position:absolute;left:-9999px">Message</label>
@@ -95,10 +100,26 @@ function chatPage({ embed = false } = {}) {
   const input = document.getElementById("msg");
   let sessionId = crypto.randomUUID();
 
-  function add(role, text) {
+  function add(role, text, actions) {
     const el = document.createElement("div");
     el.className = "msg " + (role === "customer" ? "customer" : "cadence");
     el.textContent = text;
+    if (actions && actions.length) {
+      const row = document.createElement("div");
+      row.className = "actions";
+      for (const action of actions) {
+        const a = document.createElement("a");
+        a.href = action.href || "#";
+        a.textContent = action.label || action.type;
+        a.className = action.type || "link";
+        if (action.type === "schedule" || action.type === "link") {
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+        }
+        row.appendChild(a);
+      }
+      el.appendChild(row);
+    }
     chat.appendChild(el);
     chat.scrollTop = chat.scrollHeight;
   }
@@ -111,7 +132,7 @@ function chatPage({ embed = false } = {}) {
     });
     const data = await res.json();
     if (data.sessionId) sessionId = data.sessionId;
-    add("cadence", data.reply || "");
+    add("cadence", data.reply || "", data.actions || []);
   }
 
   // Opening greeting
@@ -157,6 +178,7 @@ async function handleChat(req) {
   return Response.json({
     reply: result.reply,
     sessionId: id,
+    actions: result.actions || [],
   });
 }
 

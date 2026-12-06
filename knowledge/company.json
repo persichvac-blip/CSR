@@ -4,12 +4,14 @@
   "shortName": "Persic Heating & Air",
   "address": "1317 John Deere Cir, Madison SD",
   "phone": "(605) 531-0945",
+  "phoneTel": "tel:+16055310945",
   "hours": {
     "weekdays": "Monday–Friday, 8 AM–5 PM Central Time",
     "weekend": "Saturday and Sunday closed",
     "timezone": "Central Time"
   },
   "website": "https://persichvac.com",
+  "membershipsUrl": "https://persichvac.com/memberships",
   "scheduleNowUrl": "PLACEHOLDER_REPLACE_WITH_REAL_SCHEDULE_NOW_URL",
   "_scheduleNowUrlNote": "PLACEHOLDER — Kevin will supply the real Schedule Now URL. Do not invent one.",
   "serviceArea": {
@@ -53,5 +55,12 @@
     "freeFirstYearMaintenance": true,
     "fiveYearLaborWarranty": "Free 5-year labor warranty only on a full AC + furnace (or heat pump + furnace) install, on top of the manufacturer's parts warranty — not on AC-only or furnace-only jobs."
   },
-  "googleRating": "5.0"
+  "googleRating": "5.0",
+  "simpleFaq": {
+    "filterChange": "Most homes do well changing a standard furnace filter about every 1 to 3 months. Pets, dust, or continuous fan use may mean closer to every month. If you're unsure which filter fits, bring the size from the old one or leave a callback and we can help.",
+    "merv": "For most homes, a MERV 8 to MERV 11 filter is a solid everyday choice. Higher isn't always better — some systems can't move air well through a very high MERV filter. If your system seems starved for air after a filter change, go back to the rating your equipment was set up for, or ask us to take a look.",
+    "ductCleaning": "Duct cleaning isn't needed on a fixed schedule for every home. It can help after renovations, pests, water damage, or heavy dust buildup. Happy to talk through what you're seeing, or you can use Schedule Now if you want a visit.",
+    "refrigerant": "Refrigerant (sometimes still called Freon) is handled by licensed techs. Low charge usually means a leak that needs finding and fixing — I won't guess amounts or quote a price here. Use Schedule Now or leave a callback if your system isn't cooling right.",
+    "winterPrep": "Before cold weather, change the filter, keep the area around the furnace clear, and make sure outdoor vents aren't blocked by snow or debris. A fall tune-up is a good idea if you haven't had one. Schedule Now if you'd like us to check it."
+  }
 }

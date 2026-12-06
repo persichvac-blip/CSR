@@ -291,3 +291,110 @@ describe("displayName", () => {
     expect(company.displayName).toBe("Cadence");
   });
 });
+
+describe("hours location phone actions", () => {
+  test("hours offer Schedule Now and phone", () => {
+    const r = reply("What are your hours?");
+    expect(r.reply).toMatch(/Monday/i);
+    expect(r.reply).toContain("(605) 531-0945");
+    expect(r.reply).toMatch(/Schedule Now/i);
+    expect(r.actions.some((a) => a.type === "phone")).toBe(true);
+    expect(r.actions.some((a) => a.type === "schedule")).toBe(true);
+  });
+
+  test("where are you / what's your number use official NAP only", () => {
+    const loc = reply("Where are you?");
+    expect(loc.reply).toContain("1317 John Deere Cir, Madison SD");
+    expect(loc.reply.toLowerCase()).not.toContain("colman");
+    const phone = reply("What's your number?");
+    expect(phone.reply).toContain("(605) 531-0945");
+    expect(phone.actions.some((a) => a.type === "phone")).toBe(true);
+  });
+});
+
+describe("simple FAQ", () => {
+  test("filter change is FAQ not a service call", () => {
+    expect(detectIntent("How often should I change my furnace filter?")).toBe(
+      "faq_filter",
+    );
+    const { reply: text, session, actions } = reply(
+      "How often should I change my furnace filter?",
+    );
+    expect(text.toLowerCase()).toMatch(/1 to 3 months|every 1 to 3 months/);
+    expect(session.leadStep).toBeNull();
+    expect(actions.some((a) => a.type === "schedule")).toBe(false);
+  });
+
+  test("MERV, duct cleaning, freon, winter prep match FAQ intents", () => {
+    expect(detectIntent("What MERV filter should I use?")).toBe("faq_merv");
+    expect(detectIntent("Do I need duct cleaning?")).toBe("faq_duct");
+    expect(detectIntent("Is my Freon low?")).toBe("faq_refrigerant");
+    expect(detectIntent("How do I prep my furnace for winter?")).toBe(
+      "faq_winter",
+    );
+    const freon = reply("Is my Freon low?");
+    expect(freon.reply).not.toMatch(/\$\d/);
+    expect(freon.reply.toLowerCase()).toMatch(/schedule now|callback/);
+  });
+});
+
+describe("no heat and no AC", () => {
+  test("plain no heat / AC offer Schedule Now without diagnosing", () => {
+    for (const msg of [
+      "My furnace is not heating",
+      "Furnace blowing cold",
+      "AC not cooling",
+      "AC won't turn on",
+    ]) {
+      const r = reply(msg);
+      expect(r.reply.toLowerCase()).toMatch(/schedule now/);
+      expect(r.reply).toContain("(605) 531-0945");
+      expect(r.reply.toLowerCase()).toMatch(/can'?t hold/);
+      expect(r.reply).not.toMatch(/\$\d/);
+      expect(r.reply.toLowerCase()).not.toMatch(/dirty filter|you're fine/);
+    }
+  });
+
+  test("urgent no heat in freezing weather is phone-first with safety note", () => {
+    const r = reply("No heat and the house is freezing");
+    expect(detectIntent("No heat and the house is freezing")).toBe(
+      "no_heat_urgent",
+    );
+    expect(r.reply).toContain("(605) 531-0945");
+    expect(r.reply.toLowerCase()).toMatch(/oven|grill|generator/);
+    expect(r.actions[0].type).toBe("phone");
+    expect(r.actions.some((a) => a.type === "schedule")).toBe(true);
+  });
+
+  test("urgent no AC in extreme heat is phone-first", () => {
+    const r = reply("AC not cooling during extreme heat with elderly at home");
+    expect(detectIntent("AC not cooling during extreme heat with elderly at home")).toBe(
+      "no_ac_urgent",
+    );
+    expect(r.reply).toContain("(605) 531-0945");
+    expect(r.actions[0].type).toBe("phone");
+  });
+});
+
+describe("memberships links", () => {
+  test("membership reply links memberships page and Schedule Now", () => {
+    const r = reply("What memberships do you offer?");
+    expect(r.reply).toContain("https://persichvac.com/memberships");
+    expect(r.actions.some((a) => a.type === "link")).toBe(true);
+    expect(r.actions.some((a) => a.type === "schedule")).toBe(true);
+  });
+
+  test("Comfort/Elite perk questions do not invent details", () => {
+    const r = reply("What perks does Elite include? Do members get after-hours fees waived?");
+    expect(r.reply.toLowerCase()).not.toMatch(/after-hours fees waived|emergency fees waived/);
+    expect(r.reply).toMatch(/persichvac\.com\/memberships|callback/i);
+    expect(r.reply).not.toMatch(/Comfort Club|\$399|\$179/);
+  });
+});
+
+describe("scheduling cannot hold time", () => {
+  test("Schedule Now shows open times wording", () => {
+    const { reply: text } = reply("Book me Tuesday at 2");
+    expect(text.toLowerCase()).toMatch(/schedule now shows the open times|can'?t hold a specific time/);
+  });
+});
