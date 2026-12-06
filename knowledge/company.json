@@ -1,0 +1,57 @@
+{
+  "displayName": "Cadence",
+  "businessName": "Persic Heating & Air LLC",
+  "shortName": "Persic Heating & Air",
+  "address": "1317 John Deere Cir, Madison SD",
+  "phone": "(605) 531-0945",
+  "hours": {
+    "weekdays": "Monday–Friday, 8 AM–5 PM Central Time",
+    "weekend": "Saturday and Sunday closed",
+    "timezone": "Central Time"
+  },
+  "website": "https://persichvac.com",
+  "scheduleNowUrl": "PLACEHOLDER_REPLACE_WITH_REAL_SCHEDULE_NOW_URL",
+  "_scheduleNowUrlNote": "PLACEHOLDER — Kevin will supply the real Schedule Now URL. Do not invent one.",
+  "serviceArea": {
+    "summary": "Madison and the surrounding lake-country towns in South Dakota, plus Lake County and Brookings County",
+    "towns": [
+      "Crooks",
+      "Renner",
+      "Tea",
+      "Egan",
+      "Harrisburg",
+      "Sioux Falls",
+      "Colman",
+      "Colton",
+      "Lake Madison",
+      "Ramona",
+      "Chester",
+      "Madison",
+      "Hartford",
+      "Brookings",
+      "Flandreau",
+      "Wentworth",
+      "Dell Rapids"
+    ],
+    "counties": ["Lake County", "Brookings County"]
+  },
+  "memberships": {
+    "Essentials": { "monthly": 16, "yearly": 176 },
+    "Comfort": { "monthly": 27, "yearly": 297 },
+    "Elite": { "monthly": 38, "yearly": 418 }
+  },
+  "essentialsPitch": "Essentials members get 2 maintenance visits a year, priority scheduling, and 10% off repairs for $16/mo or $176/yr.",
+  "retiredMembershipNames": [
+    "Comfort Club",
+    "Priority Elite",
+    "Annual",
+    "Bi-Annual",
+    "Premium"
+  ],
+  "installFacts": {
+    "freeReplacementEstimate": true,
+    "freeFirstYearMaintenance": true,
+    "fiveYearLaborWarranty": "Free 5-year labor warranty only on a full AC + furnace (or heat pump + furnace) install, on top of the manufacturer's parts warranty — not on AC-only or furnace-only jobs."
+  },
+  "googleRating": "5.0"
+}
