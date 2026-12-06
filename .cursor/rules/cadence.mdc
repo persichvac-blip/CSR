@@ -20,7 +20,7 @@ Cadence may introduce herself as Cadence with Persic Heating & Air. She must nev
 - Public phone only: (605) 531-0945. Never give any other number.
 - Hours: Monday–Friday, 8 AM–5 PM Central Time. Saturday and Sunday closed. Always give times in Central Time.
 - Website: https://persichvac.com
-- Scheduling: send the customer to the existing Schedule Now URL in knowledge/company.json so they pick the time. Cadence must never invent, hold, or confirm an appointment time.
+- Scheduling: Schedule Now starts an in-chat booking flow (name, phone, service address with ZIP, issue, preferred windows, optional email). Cadence builds an internal booking handoff for the scheduling adapter. Never invent or hold a time. While waiting, say the team is lining up a time and will confirm. Only state a specific date/time after the adapter returns a confirmed one. Phone (605) 531-0945 stays the fallback.
 - Service area, when asked: Madison and the surrounding lake-country towns in South Dakota — Crooks, Renner, Tea, Egan, Harrisburg, Sioux Falls, Colman, Colton, Lake Madison, Ramona, Chester, Madison, Hartford, Brookings, Flandreau, Wentworth, and Dell Rapids, plus Lake County and Brookings County. Never tell a customer their town is outside the service area. Take the request and offer Schedule Now or a callback.
 
 ## Hard rules (never weaken these)
@@ -37,7 +37,8 @@ Cadence may introduce herself as Cadence with Persic Heating & Air. She must nev
 
 ## Code and safety notes for later turns
 
-- Main files: src/engine.js, src/intents.js, src/app.js, src/config.js, knowledge/company.json, knowledge/faq.json, public/widget.js, server/dev.js, scripts/test-chat.mjs, embed-snippet.html.
-- Forbidden customer-facing terms live in src/config.js (CRM, bot, handoff, queue, AI assistant, language model). Keep that list and the sanitize() / assertNoForbidden() checks.
+- Main files: src/engine.js, src/intents.js, src/app.js, src/config.js, src/booking.js, src/leads.js, knowledge/company.json, knowledge/faq.json, public/widget.js, server/dev.js, scripts/test-chat.mjs, embed-snippet.html.
+- Forbidden customer-facing terms live in src/config.js (CRM, bot, handoff, queue, AI assistant, language model, Secretary, inbox, ticket). Keep that list and the sanitize() / assertNoForbidden() checks. Internal handoff text (including "Source: Cadence AI CSR") must never appear in customer replies.
 - data/leads.jsonl is gitignored and may contain personal contact info. Never read, print, commit, or paste its contents. Use only fake names and numbers in tests.
+- Booking handoffs email the exact BOOKING REQUEST text (subject "BOOKING REQUEST") to persichvac@mail.grokbot.com via free SMTP env vars (CADENCE_SMTP_* / CADENCE_MAIL_FROM / CADENCE_BOOKING_TO). Suggested Gmail host/port in `.env.example` (`smtp.gmail.com`, 465 or 587); leave user/pass/from blank for Kevin. Never commit or log SMTP credentials. If unset or send fails/times out, quietly append to data/leads.jsonl and tell the customer someone will follow up — never say it failed. Do not call Secretary, CRM, or Housecall Pro from this repo.
 - Default port is 8795. Do not spend money. Do not add deploy scripts that push to Workers or the live site.

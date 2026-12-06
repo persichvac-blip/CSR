@@ -13,7 +13,7 @@ export const FORBIDDEN_TERMS = [
   "language model",
   "chatbot",
   "AI",
-  "email",
+  "Secretary",
   "inbox",
   "ticket",
 ];
