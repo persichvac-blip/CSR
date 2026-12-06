@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "bun server/dev.js",
-    "test": "bun test"
+    "test": "bun test",
+    "test:report": "bun scripts/test-chat.mjs"
   }
 }
