@@ -12,8 +12,8 @@
   },
   "website": "https://persichvac.com",
   "membershipsUrl": "https://persichvac.com/memberships",
-  "scheduleNowUrl": "PLACEHOLDER_REPLACE_WITH_REAL_SCHEDULE_NOW_URL",
-  "_scheduleNowUrlNote": "PLACEHOLDER \u2014 Kevin will supply the real Schedule Now URL. Do not invent one.",
+  "scheduleNowUrl": null,
+  "_scheduleNowUrlNote": "Schedule Now is an in-chat booking flow (src/booking.js). No external schedule URL. Optional connector: CADENCE_BOOKING_URL.",
   "serviceArea": {
     "summary": "Madison and the surrounding lake-country towns in South Dakota, plus Lake County and Brookings County",
     "towns": [

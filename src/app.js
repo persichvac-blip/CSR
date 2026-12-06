@@ -5,9 +5,16 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { processMessage, getCompany, validateLead, storeLead } from "./engine.js";
+import {
+  processMessage,
+  getCompany,
+  validateLead,
+  storeLead,
+  validateBooking,
+} from "./engine.js";
 import { HOST, PORT } from "./config.js";
 import { MAX_JSON_BYTES } from "./leads.js";
+import { submitBooking } from "./booking.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -122,7 +129,13 @@ function chatPage({ embed = false } = {}) {
         a.href = action.href || "#";
         a.textContent = action.label || action.type;
         a.className = action.type || "link";
-        if (action.type === "schedule" || action.type === "link") {
+        if (action.type === "schedule") {
+          a.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            add("customer", "Schedule Now");
+            send("Schedule Now");
+          });
+        } else if (action.type === "link") {
           a.target = "_blank";
           a.rel = "noopener noreferrer";
         }
@@ -175,12 +188,37 @@ function embedPage() {
   return chatPage({ embed: true });
 }
 
-function emptyLeadSession() {
+function emptySession() {
   return {
     leadStep: null,
     leadName: null,
     leadPhone: null,
     leadAddress: null,
+    bookingStep: null,
+    bookingName: null,
+    bookingPhone: null,
+    bookingAddress: null,
+    bookingIssue: null,
+    bookingWindows: null,
+    bookingEmail: null,
+    bookingOptions: null,
+  };
+}
+
+function persistSession(result) {
+  return {
+    leadStep: result.session.leadStep ?? null,
+    leadName: result.session.leadName ?? null,
+    leadPhone: result.session.leadPhone ?? null,
+    leadAddress: result.session.leadAddress ?? null,
+    bookingStep: result.session.bookingStep ?? null,
+    bookingName: result.session.bookingName ?? null,
+    bookingPhone: result.session.bookingPhone ?? null,
+    bookingAddress: result.session.bookingAddress ?? null,
+    bookingIssue: result.session.bookingIssue ?? null,
+    bookingWindows: result.session.bookingWindows ?? null,
+    bookingEmail: result.session.bookingEmail ?? null,
+    bookingOptions: result.session.bookingOptions ?? null,
   };
 }
 
@@ -192,15 +230,10 @@ async function handleChat(req) {
     body = {};
   }
   const id = sessionKey(req, body);
-  const prev = sessions.get(id) || emptyLeadSession();
+  const prev = sessions.get(id) || emptySession();
   const message = body.message ?? "";
-  const result = processMessage(message, prev);
-  sessions.set(id, {
-    leadStep: result.session.leadStep ?? null,
-    leadName: result.session.leadName ?? null,
-    leadPhone: result.session.leadPhone ?? null,
-    leadAddress: result.session.leadAddress ?? null,
-  });
+  const result = await processMessage(message, prev);
+  sessions.set(id, persistSession(result));
   return Response.json({
     reply: result.reply,
     sessionId: id,
@@ -237,6 +270,55 @@ async function handleLead(req) {
   });
 }
 
+async function handleBooking(req) {
+  const raw = await req.text();
+  if (!raw || !raw.trim()) {
+    return Response.json({ ok: false, fields: ["body"] }, { status: 400 });
+  }
+  if (raw.length > MAX_JSON_BYTES) {
+    return Response.json({ ok: false, fields: ["body"] }, { status: 400 });
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return Response.json({ ok: false, fields: ["body"] }, { status: 400 });
+  }
+  const result = validateBooking(body);
+  if (!result.ok) {
+    return Response.json(
+      { ok: false, fields: result.fields },
+      { status: result.status || 400 },
+    );
+  }
+  const { result: adapterResult } = await submitBooking(result.booking, {
+    selectedOption: body.selectedOption || null,
+  });
+  let reply =
+    "Thanks — the team is lining up a time and will confirm with you. If you need someone sooner, call (605) 531-0945.";
+  if (adapterResult.status === "confirmed" && adapterResult.confirmedTime) {
+    reply = `You're set for ${adapterResult.confirmedTime}. If you need to change it, call (605) 531-0945.`;
+  } else if (
+    adapterResult.status === "options" &&
+    Array.isArray(adapterResult.options) &&
+    adapterResult.options.length
+  ) {
+    const lines = adapterResult.options
+      .slice(0, 3)
+      .map((opt, i) => `${i + 1}) ${opt}`);
+    reply =
+      `Here are a few open times:\n${lines.join("\n")}\n` +
+      `Which works best? Reply with 1, 2, or 3, or type the time.`;
+  }
+  return Response.json({
+    ok: true,
+    status: adapterResult.status,
+    options: adapterResult.options || null,
+    confirmedTime: adapterResult.confirmedTime || null,
+    reply,
+  });
+}
+
 function staticFile(pathname) {
   const rel = pathname.replace(/^\/+/, "");
   const filePath = join(PUBLIC, rel);
@@ -268,6 +350,12 @@ export function createHandler() {
       return handleLead(req);
     }
     if (req.method === "GET" && path === "/api/lead") {
+      return new Response("Not found", { status: 404 });
+    }
+    if (req.method === "POST" && path === "/api/booking") {
+      return handleBooking(req);
+    }
+    if (req.method === "GET" && path === "/api/booking") {
       return new Response("Not found", { status: 404 });
     }
     if (req.method === "GET" && path === "/widget.js") {

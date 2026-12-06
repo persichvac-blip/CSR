@@ -227,7 +227,7 @@ export function detectIntent(message, session = {}) {
     return "greeting";
   }
 
-  // Mid lead-capture turns stay in lead flow unless emergency (already handled).
+  // Mid lead-capture / booking turns stay in form flow unless emergency (already handled).
   if (
     session.leadStep === "name" ||
     session.leadStep === "phone" ||
@@ -235,6 +235,17 @@ export function detectIntent(message, session = {}) {
     session.leadStep === "issue"
   ) {
     return "lead_continue";
+  }
+  if (
+    session.bookingStep === "name" ||
+    session.bookingStep === "phone" ||
+    session.bookingStep === "address" ||
+    session.bookingStep === "issue" ||
+    session.bookingStep === "windows" ||
+    session.bookingStep === "email" ||
+    session.bookingStep === "choose"
+  ) {
+    return "booking_continue";
   }
 
   // Urgent comfort (freezing no-heat / extreme-heat no-AC) before general service.
