@@ -1,0 +1,194 @@
+{
+  "meta": {
+    "scrapedAt": "2026-12-06",
+    "source": "https://persichvac.com/faq",
+    "relatedSources": [
+      "https://persichvac.com/tips/f/fall-furnace-prep-for-madison-and-lake-county-homes",
+      "https://persichvac.com/services",
+      "https://persichvac.com/contact",
+      "https://persichvac.com/memberships"
+    ],
+    "liveBodiesAvailable": true,
+    "note": "Refreshed 2026-12-06 from live hash-route FAQ bodies (embedded FAQPage JSON-LD plus rendered article pages), the fall furnace prep tip, and the public services page. All eight current FAQ titles were verified with bodies. The live filter-change article body ends abruptly after “all affect how often.” — Cadence’s answer uses only that published sentence plus matching guidance from the fall furnace prep tip (1–3 months; pets/dust often need more). Kevin decided Cadence’s MERV answer is mid-range (often about MERV 8 to 11), not the highest MERV you can buy — intentionally overriding the live site’s MERV 5–8 / MERV 8 wording while keeping the rest of that article’s live guidance (filter protects equipment; high MERV can restrict airflow; size match; IAQ add-ons). Freon/repair articles on the site discuss repair-vs-replace in relative terms with no dollar amounts; no repair, diagnostic, or install prices were copied. Gas/CO lines in FAQ answers follow the hard safety rule (leave, call 911 or the gas company from outside, then (605) 531-0945), not a soft “call us” only. Contact/membership pages matched AGENTS.md for address, phone, Mon–Fri 8–5 / weekend closed, and Essentials/Comfort/Elite fees; contact formats the city as “Madison, SD” (comma) while AGENTS.md uses “Madison SD” — kept AGENTS.md. No review counts were added."
+  },
+  "categories": [
+    {
+      "id": "filters-and-maintenance",
+      "name": "Filters and Maintenance",
+      "articles": [
+        {
+          "id": "duct-cleaning-frequency",
+          "title": "How often should air ducts be cleaned in Madison, SD homes?",
+          "keywords": [
+            "duct cleaning",
+            "clean ducts",
+            "air ducts",
+            "ducts need cleaned",
+            "ductwork",
+            "dusty vents",
+            "musty smell heat"
+          ],
+          "answer": "For most Madison-area homes, we recommend professional duct cleaning about every 3 years. Sooner if you see mold, get a musty smell when the heat kicks on, see a lot of dust from the vents, or you’ve had remodeling, water damage, or pests. The EPA doesn’t require a set schedule, and some dust is normal. We still like a thorough cleaning every few years — it clears built-up debris, helps airflow, and is easier on your furnace. Your filter’s main job is protecting the equipment (that’s why we push MERV 8 and regular changes). Duct cleaning pairs well with other indoor air options we offer."
+        },
+        {
+          "id": "filter-change-frequency",
+          "title": "How often should I change my furnace filter in South Dakota?",
+          "keywords": [
+            "change filter",
+            "furnace filter",
+            "replace filter",
+            "how often filter",
+            "dirty filter",
+            "air filter",
+            "filter monthly"
+          ],
+          "answer": "Check your furnace filter monthly and replace it every 1–3 months (30–90 days). Pets, foot traffic, the age of the home, and how hard the furnace works through a South Dakota winter all affect how often. Homes with pets, dust, or allergies often need it more often. If you hold a used filter up to a light and can’t see through it, it’s time."
+        },
+        {
+          "id": "merv-rating",
+          "title": "What MERV rating furnace filter should I use?",
+          "keywords": [
+            "merv",
+            "merv rating",
+            "merv 8",
+            "merv 13",
+            "which filter",
+            "filter rating",
+            "high merv",
+            "air filter rating",
+            "what merv",
+            "filter merv",
+            "merv 11",
+            "merv 8 to 11",
+            "mid-range merv",
+            "highest merv"
+          ],
+          "answer": "For most homes, a mid-range MERV filter — often about MERV 8 to 11 — is a solid everyday choice. Higher isn’t always better: don’t buy the highest MERV you can find unless your furnace is set up for it, because very high MERV filters can restrict airflow and make the blower work harder. Your furnace filter’s main job is keeping dust and debris out of the equipment, not purifying the whole house. If clean air is a priority, ask about add-ons like UV lights, air purifiers, or whole-home filtration. Always match the exact filter size for your unit."
+        }
+      ]
+    },
+    {
+      "id": "ac-maintenance-and-repair",
+      "name": "AC Maintenance and Repair",
+      "articles": [
+        {
+          "id": "freon-refrigerant",
+          "title": "Can I just add more Freon (refrigerant) to my AC?",
+          "keywords": [
+            "freon",
+            "refrigerant",
+            "add freon",
+            "low on freon",
+            "recharge ac",
+            "r-22",
+            "r22",
+            "coolant"
+          ],
+          "answer": "No — don’t just add more Freon. Your air conditioner or heat pump is a sealed system. Low refrigerant usually means there’s a leak. The right fix is for a certified tech to find and repair the leak first, or talk through replacement if the system is due. Refrigerant doesn’t get “used up.” Adding it without fixing a leak is a band-aid and can stress the compressor. Only EPA-certified techs can legally handle refrigerant, and older R-22 “Freon” has been phased out. If cooling is weak, schedule a visit so we can check it the right way."
+        },
+        {
+          "id": "cover-outdoor-ac",
+          "title": "Should I cover my outdoor AC unit for winter?",
+          "keywords": [
+            "cover ac",
+            "cover outdoor unit",
+            "ac cover",
+            "winter cover",
+            "cover condenser",
+            "protect outdoor unit",
+            "cover my outdoor",
+            "outdoor ac unit",
+            "outdoor unit"
+          ],
+          "answer": "No. Your outdoor unit is built for South Dakota weather year-round. A full cover can trap moisture and attract rodents. If trees drop branches or leaves on it, a piece of plywood weighted with a couple of bricks on top is enough. Skip the fancy cover. Keep the area around the unit clear, and you’re good."
+        }
+      ]
+    },
+    {
+      "id": "furnace-maintenance-and-repair",
+      "name": "Furnace Maintenance and Repair",
+      "articles": [
+        {
+          "id": "oven-heat-safety",
+          "title": "Is it safe to heat my house with the oven if my furnace is out?",
+          "keywords": [
+            "oven heat",
+            "heat with oven",
+            "stove heat",
+            "heat house with stove",
+            "furnace out",
+            "no heat oven",
+            "oven",
+            "stovetop",
+            "heat my house with",
+            "safe to heat"
+          ],
+          "answer": "No. Please don’t heat your home with the oven or stovetop. Gas ovens can make carbon monoxide, and leaving any oven on for long stretches is a fire risk. Use a properly rated indoor space heater — keep it away from curtains and furniture, and never leave it unattended. Close off unused rooms and dress in layers while you wait. If you smell gas or a CO alarm sounds, leave the house, call 911 or the gas company from outside, then call (605) 531-0945. For a furnace that won’t heat, call us so we can get it checked."
+        },
+        {
+          "id": "furnace-blowing-cold",
+          "title": "Why is my furnace blowing cold air?",
+          "keywords": [
+            "blowing cold air",
+            "cold air furnace",
+            "furnace cold",
+            "blows cold",
+            "not heating",
+            "cool air from vents"
+          ],
+          "answer": "Common causes are the thermostat fan set to “On” instead of “Auto,” a dirty filter, burners that light and then shut off, or a heat pump in defrost mode. Check the fan setting and the filter first. Many furnaces also blow cooler air for 30–60 seconds at startup while things warm up — that part is normal. If burners keep going out or the furnace short-cycles, have it looked at. If you smell gas, leave the house, call 911 or the gas company from outside, then call (605) 531-0945."
+        },
+        {
+          "id": "pilot-light-ignition",
+          "title": "Why won't my furnace light? Is the pilot light out?",
+          "keywords": [
+            "pilot light",
+            "pilot out",
+            "won't light",
+            "will not light",
+            "igniter",
+            "furnace won't start",
+            "burners won't light",
+            "electronic ignition"
+          ],
+          "answer": "Probably not a simple pilot issue. Most modern furnaces use electronic ignition, not a standing pilot. When they won’t light, it’s often the igniter, flame sensor, gas valve, pressure switch, thermostat, or control board. Some older furnaces and many mobile-home units still have a standing pilot — if yours does, check for that small blue flame and follow the instructions on the unit only if you don’t smell gas. If you smell gas, leave the house, call 911 or the gas company from outside, then call (605) 531-0945. Don’t keep restarting it. If burners won’t stay lit, have us take a look."
+        },
+        {
+          "id": "fall-furnace-prep",
+          "title": "Fall furnace prep for Madison and Lake County homes",
+          "keywords": [
+            "fall furnace",
+            "furnace prep",
+            "winterize furnace",
+            "before winter",
+            "heating season",
+            "fall checklist",
+            "prepare furnace"
+          ],
+          "answer": "Mid-September is a good window around Madison — nights cool off before the first hard freeze. Put in a clean filter with the airflow arrow toward the furnace. Switch the thermostat to heat and run a short test. Open supply vents and returns; clear boxes and flammables away from the furnace. Test CO and smoke alarms. Leave gas, combustion, and anything inside the cabinet to a technician. If the furnace won’t start, short-cycles, or something smells wrong, call before you need heat every day. Gas smell or a CO alarm: leave the house, call 911 or the gas company from outside, then (605) 531-0945."
+        }
+      ]
+    },
+    {
+      "id": "services-overview",
+      "name": "Services",
+      "articles": [
+        {
+          "id": "services-overview",
+          "title": "What HVAC services do you offer?",
+          "keywords": [
+            "what services",
+            "hvac services",
+            "do you offer",
+            "furnace repair",
+            "ac repair",
+            "duct cleaning service",
+            "maintenance plans",
+            "what do you do"
+          ],
+          "answer": "We’re a local family-owned shop serving Madison-area homes. We handle heating and air — furnace and AC repair, maintenance, replacement and installation, seasonal tune-ups, duct cleaning, and energy-efficient options. We also offer Essentials, Comfort, and Elite maintenance memberships. Tell me what you need and we can point you to Schedule Now or set up a callback."
+        }
+      ]
+    }
+  ]
+}
