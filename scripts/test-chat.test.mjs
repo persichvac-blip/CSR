@@ -30,6 +30,8 @@ import {
   submitBooking,
   getSmtpConfig,
   buildBookingMail,
+  buildNodemailerTransportOptions,
+  resolveSmtpTls,
   parseStructuredBookingResponse,
   setBookingMailSender,
   resetBookingMailSender,
@@ -984,6 +986,33 @@ describe("SMTP booking transport", () => {
     expect(BOOKING_EMAIL_SUBJECT).toBe("BOOKING REQUEST");
     expect(company.bookingEmailTo).toBe("persichvac@mail.grokbot.com");
     expect(company.bookingEmailSubject).toBe("BOOKING REQUEST");
+  });
+
+  test("port 465 uses implicit TLS; 587 uses STARTTLS", () => {
+    expect(resolveSmtpTls(465)).toEqual({ secure: true, requireTLS: false });
+    expect(resolveSmtpTls(587)).toEqual({ secure: false, requireTLS: true });
+
+    process.env.CADENCE_SMTP_HOST = "smtp.gmail.com";
+    process.env.CADENCE_SMTP_PORT = "465";
+    process.env.CADENCE_SMTP_USER = "u";
+    process.env.CADENCE_SMTP_PASS = FAKE_PASS;
+    process.env.CADENCE_MAIL_FROM = "from@example.test";
+    const cfg465 = getSmtpConfig();
+    expect(cfg465.port).toBe(465);
+    expect(cfg465.secure).toBe(true);
+    expect(cfg465.requireTLS).toBe(false);
+    const opts465 = buildNodemailerTransportOptions(cfg465);
+    expect(opts465.secure).toBe(true);
+    expect(opts465.requireTLS).toBe(false);
+
+    process.env.CADENCE_SMTP_PORT = "587";
+    const cfg587 = getSmtpConfig();
+    expect(cfg587.port).toBe(587);
+    expect(cfg587.secure).toBe(false);
+    expect(cfg587.requireTLS).toBe(true);
+    const opts587 = buildNodemailerTransportOptions(cfg587);
+    expect(opts587.secure).toBe(false);
+    expect(opts587.requireTLS).toBe(true);
   });
 
   test("exact subject, body, and recipient on success", async () => {
