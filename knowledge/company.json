@@ -14,7 +14,7 @@
   "membershipsUrl": "https://persichvac.com/memberships",
   "scheduleNowUrl": null,
   "_scheduleNowUrlNote": "Schedule Now is an in-chat booking flow (src/booking.js). Completed handoffs email BOOKING REQUEST via free SMTP (see .env.example).",
-  "bookingEmailTo": "persichvac@gmail.com",
+  "bookingEmailTo": "persichvac@mail.grokbot.com",
   "bookingEmailSubject": "BOOKING REQUEST",
   "serviceArea": {
     "summary": "Madison and the surrounding lake-country towns in South Dakota, plus Lake County and Brookings County",

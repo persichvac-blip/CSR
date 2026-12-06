@@ -976,13 +976,13 @@ describe("SMTP booking transport", () => {
     process.env.CADENCE_SMTP_USER = "cadence@example.test";
     process.env.CADENCE_SMTP_PASS = FAKE_PASS;
     process.env.CADENCE_MAIL_FROM = "cadence@example.test";
-    process.env.CADENCE_BOOKING_TO = "persichvac@gmail.com";
+    process.env.CADENCE_BOOKING_TO = "persichvac@mail.grokbot.com";
   }
 
   test("defaults recipient and subject constants", () => {
-    expect(DEFAULT_BOOKING_TO).toBe("persichvac@gmail.com");
+    expect(DEFAULT_BOOKING_TO).toBe("persichvac@mail.grokbot.com");
     expect(BOOKING_EMAIL_SUBJECT).toBe("BOOKING REQUEST");
-    expect(company.bookingEmailTo).toBe("persichvac@gmail.com");
+    expect(company.bookingEmailTo).toBe("persichvac@mail.grokbot.com");
     expect(company.bookingEmailSubject).toBe("BOOKING REQUEST");
   });
 
@@ -999,7 +999,7 @@ describe("SMTP booking transport", () => {
     expect(result.status).toBe("pending");
     expect(calls).toHaveLength(1);
     expect(calls[0].mail.subject).toBe("BOOKING REQUEST");
-    expect(calls[0].mail.to).toBe("persichvac@gmail.com");
+    expect(calls[0].mail.to).toBe("persichvac@mail.grokbot.com");
     expect(calls[0].mail.from).toBe("cadence@example.test");
     expect(calls[0].mail.text).toBe(handoff.text);
     expect(calls[0].mail.text).toBe(buildHandoffText(sampleFields));
@@ -1068,7 +1068,7 @@ describe("SMTP booking transport", () => {
     });
     const cfg = getSmtpConfig();
     expect(cfg.configured).toBe(false);
-    expect(cfg.to).toBe("persichvac@gmail.com");
+    expect(cfg.to).toBe("persichvac@mail.grokbot.com");
     const { result } = await submitBooking(sampleFields);
     expect(hits).toBe(0);
     expect(result.status).toBe("fallback");

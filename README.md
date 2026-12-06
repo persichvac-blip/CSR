@@ -2,7 +2,7 @@
 
 Local-only, rule-based website chat for Persic Heating & Air LLC (Madison, SD). No LLM. No paid APIs. No deploy until Kevin gives an explicit go-ahead.
 
-Schedule Now runs an in-chat booking flow (`src/booking.js`). Completed handoffs email the internal BOOKING REQUEST text to `persichvac@gmail.com` via free SMTP (`CADENCE_SMTP_*` — see `.env.example`). If unset or send fails, Cadence quietly stores the request in `data/leads.jsonl` and says someone will follow up.
+Schedule Now runs an in-chat booking flow (`src/booking.js`). Completed handoffs email the internal BOOKING REQUEST text to `persichvac@mail.grokbot.com` via free SMTP (`CADENCE_SMTP_*` — see `.env.example`). If unset or send fails, Cadence quietly stores the request in `data/leads.jsonl` and says someone will follow up.
 
 ## Run
 

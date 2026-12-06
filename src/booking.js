@@ -27,7 +27,7 @@ export const LEADS_FALLBACK_PATH = join(ROOT, "data", "leads.jsonl");
 
 export const BOOKING_SOURCE = "Cadence AI CSR";
 export const BOOKING_EMAIL_SUBJECT = "BOOKING REQUEST";
-export const DEFAULT_BOOKING_TO = "persichvac@gmail.com";
+export const DEFAULT_BOOKING_TO = "persichvac@mail.grokbot.com";
 export const WINDOWS_MAX = 200;
 export const EMAIL_MAX = 120;
 export const SMTP_TIMEOUT_MS = 4_000;
