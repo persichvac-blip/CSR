@@ -215,23 +215,45 @@ export function storeBookingAsLead(fields, leadsPath = LEADS_FALLBACK_PATH) {
 }
 
 /**
+ * Resolve secure/STARTTLS from port (and optional CADENCE_SMTP_SECURE override).
+ * 465 → implicit TLS (secure: true). 587 → STARTTLS (secure: false, requireTLS).
+ */
+export function resolveSmtpTls(port, secureOverride) {
+  if (secureOverride !== undefined && secureOverride !== null && String(secureOverride).trim() !== "") {
+    const raw = String(secureOverride).trim().toLowerCase();
+    const secure = raw === "1" || raw === "true" || raw === "yes";
+    return { secure, requireTLS: !secure };
+  }
+  if (port === 465) return { secure: true, requireTLS: false };
+  // 587 and other submission ports: STARTTLS
+  return { secure: false, requireTLS: true };
+}
+
+/**
  * SMTP config from env. Credentials never logged.
  * A Gmail app password works for SMTP when host is smtp.gmail.com.
  */
 export function getSmtpConfig(env = process.env) {
   const host = (env.CADENCE_SMTP_HOST || "").trim();
-  const portRaw = (env.CADENCE_SMTP_PORT || "587").trim();
+  const portRaw = (env.CADENCE_SMTP_PORT || "465").trim();
   const port = Number(portRaw);
+  const resolvedPort = Number.isFinite(port) && port > 0 ? port : 465;
   const user = (env.CADENCE_SMTP_USER || "").trim();
   const pass = (env.CADENCE_SMTP_PASS || "").trim();
   const from = (env.CADENCE_MAIL_FROM || "").trim();
   const to = (env.CADENCE_BOOKING_TO || DEFAULT_BOOKING_TO).trim() || DEFAULT_BOOKING_TO;
   const timeoutMs = Number(env.CADENCE_SMTP_TIMEOUT_MS || SMTP_TIMEOUT_MS);
+  const { secure, requireTLS } = resolveSmtpTls(
+    resolvedPort,
+    env.CADENCE_SMTP_SECURE,
+  );
   const configured = Boolean(host && user && pass && from);
   return {
     configured,
     host: host || null,
-    port: Number.isFinite(port) && port > 0 ? port : 587,
+    port: resolvedPort,
+    secure,
+    requireTLS,
     user: configured ? user : null,
     pass: configured ? pass : null,
     from: from || null,
@@ -296,11 +318,23 @@ export function buildBookingMail(handoff, config) {
   };
 }
 
-async function sendViaNodemailer(mail, config) {
-  const transporter = nodemailer.createTransport({
+/** Build nodemailer transport options (exported for port/TLS tests). */
+export function buildNodemailerTransportOptions(config) {
+  const tls =
+    typeof config.secure === "boolean"
+      ? {
+          secure: config.secure,
+          requireTLS:
+            typeof config.requireTLS === "boolean"
+              ? config.requireTLS
+              : !config.secure,
+        }
+      : resolveSmtpTls(config.port, config.secure);
+  return {
     host: config.host,
     port: config.port,
-    secure: config.port === 465,
+    secure: tls.secure,
+    requireTLS: tls.requireTLS,
     auth: {
       user: config.user,
       pass: config.pass,
@@ -308,7 +342,13 @@ async function sendViaNodemailer(mail, config) {
     connectionTimeout: config.timeoutMs,
     greetingTimeout: config.timeoutMs,
     socketTimeout: config.timeoutMs,
-  });
+  };
+}
+
+async function sendViaNodemailer(mail, config) {
+  const transporter = nodemailer.createTransport(
+    buildNodemailerTransportOptions(config),
+  );
   try {
     await transporter.sendMail(mail);
   } finally {
