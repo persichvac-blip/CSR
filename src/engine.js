@@ -22,6 +22,21 @@ import {
   isCancelMessage,
   formatPhoneDisplay,
 } from "./leads.js";
+import {
+  validateBookingAddress,
+  validateWindows,
+  validateEmail,
+  validateBooking,
+  submitBooking,
+  buildHandoffText,
+  BOOKINGS_PATH,
+  setBookingAdapter,
+  resetBookingAdapter,
+  createMockAdapter,
+  createLocalFileAdapter,
+  getBookingAdapter,
+  BOOKING_SOURCE,
+} from "./booking.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -96,11 +111,12 @@ function phoneAction() {
   };
 }
 
+/** Schedule Now starts the in-chat booking flow (not an external URL). */
 function scheduleAction() {
   return {
     type: "schedule",
     label: "Schedule Now",
-    href: company.scheduleNowUrl,
+    href: "#cadence-schedule",
   };
 }
 
@@ -269,15 +285,15 @@ function installReply() {
 function pricingReply() {
   return (
     `Every job is different, so I don't quote repair, diagnostic, or install amounts here. ` +
-    `You can pick a time with Schedule Now (${company.scheduleNowUrl}) or leave a callback and someone from ${company.shortName} will follow up. ` +
+    `You can use Schedule Now to line up a visit, or leave a callback and someone from ${company.shortName} will follow up. ` +
     `Or call ${company.phone}.`
   );
 }
 
-function schedulingReply() {
+function schedulingStartReply() {
   return (
-    `Schedule Now shows the open times; I can't hold a specific time from chat. ` +
-    `Use Schedule Now here: ${company.scheduleNowUrl}.`
+    `Sure — I can help line up a visit. What's your full name? ` +
+    `If you'd rather call, ${company.phone} works too.`
   );
 }
 
@@ -286,26 +302,26 @@ function serviceVisitReply(kind) {
     return (
       `If the heat is out in freezing weather, call ${company.phone} right away. ` +
       `Don't try to warm the house with an oven, grill, or generator indoors — that's dangerous. ` +
-      `Schedule Now is a backup if you can wait for an open slot: ${company.scheduleNowUrl}. ` +
-      `I can't hold a specific time from chat.`
+      `Schedule Now is a backup if you can wait for an open slot. ` +
+      `I won't confirm a time until the team picks one with you.`
     );
   }
   if (kind === "no_ac_urgent") {
     return (
       `If the AC is out in extreme heat, call ${company.phone} right away — especially if someone vulnerable is in the home. ` +
-      `Schedule Now is a backup for open times: ${company.scheduleNowUrl}. ` +
-      `I can't hold a specific time from chat.`
+      `Schedule Now is a backup for open times. ` +
+      `I won't confirm a time until the team picks one with you.`
     );
   }
   if (kind === "no_heat") {
     return (
-      `Sorry the heat isn't cooperating. Use Schedule Now to pick a time (${company.scheduleNowUrl}), ` +
-      `or call ${company.phone}. I can't hold a specific time from chat.`
+      `Sorry the heat isn't cooperating. Use Schedule Now to line up a visit, ` +
+      `or call ${company.phone}. I won't confirm a time until the team picks one with you.`
     );
   }
   return (
-    `Sorry the AC isn't cooling right. Use Schedule Now to pick a time (${company.scheduleNowUrl}), ` +
-    `or call ${company.phone}. I can't hold a specific time from chat.`
+    `Sorry the AC isn't cooling right. Use Schedule Now to line up a visit, ` +
+    `or call ${company.phone}. I won't confirm a time until the team picks one with you.`
   );
 }
 
@@ -363,12 +379,130 @@ function clearLeadSession() {
   };
 }
 
+function clearBookingSession() {
+  return {
+    bookingStep: null,
+    bookingName: null,
+    bookingPhone: null,
+    bookingAddress: null,
+    bookingIssue: null,
+    bookingWindows: null,
+    bookingEmail: null,
+    bookingOptions: null,
+  };
+}
+
+function clearAllForms() {
+  return { ...clearLeadSession(), ...clearBookingSession() };
+}
+
 function leadSkipHint() {
   return `You can also call ${company.phone} or use Schedule Now anytime.`;
 }
 
+function bookingSkipHint() {
+  return `You can also call ${company.phone} anytime.`;
+}
+
 function leadActions() {
   return [scheduleAction(), phoneAction()];
+}
+
+function bookingCollectActions() {
+  return [phoneAction()];
+}
+
+function emptyBookingFields(sess) {
+  return {
+    name: sess.bookingName,
+    phone: sess.bookingPhone,
+    address: sess.bookingAddress,
+    issue: sess.bookingIssue,
+    windows: sess.bookingWindows,
+    email: sess.bookingEmail || null,
+  };
+}
+
+function formatOptionsReply(options) {
+  const list = (options || []).slice(0, 3);
+  const lines = list.map((opt, i) => `${i + 1}) ${opt}`);
+  return (
+    `Here are a few open times:\n${lines.join("\n")}\n` +
+    `Which works best? Reply with 1, 2, or 3, or type the time.`
+  );
+}
+
+function pendingBookingReply() {
+  return (
+    `Thanks — the team is lining up a time and will confirm with you. ` +
+    `If you need someone sooner, call ${company.phone}.`
+  );
+}
+
+function confirmedBookingReply(confirmedTime) {
+  return (
+    `You're set for ${confirmedTime}. ` +
+    `If you need to change it, call ${company.phone}.`
+  );
+}
+
+function parseOptionChoice(text, options) {
+  const t = String(text || "").trim();
+  const numbered = /^([123])\b/.exec(t);
+  if (numbered) {
+    const idx = Number(numbered[1]) - 1;
+    if (options && options[idx]) return options[idx];
+  }
+  const lower = t.toLowerCase();
+  for (const opt of options || []) {
+    if (opt.toLowerCase() === lower || lower.includes(opt.toLowerCase())) {
+      return opt;
+    }
+  }
+  // Loose match: customer pasted a time fragment
+  for (const opt of options || []) {
+    const core = opt.replace(/\s*Central Time\s*/i, "").trim().toLowerCase();
+    if (core && lower.includes(core)) return opt;
+  }
+  return null;
+}
+
+async function finishBookingSubmit(sess, selectedOption = null) {
+  const fields = emptyBookingFields(sess);
+  const { handoff, result } = await submitBooking(fields, {
+    selectedOption: selectedOption || null,
+  });
+  // Never leak internal handoff into customer reply.
+  void handoff;
+
+  if (result.status === "options" && Array.isArray(result.options) && result.options.length) {
+    return finalize(
+      formatOptionsReply(result.options),
+      {
+        ...clearLeadSession(),
+        bookingStep: "choose",
+        bookingName: fields.name,
+        bookingPhone: fields.phone,
+        bookingAddress: fields.address,
+        bookingIssue: fields.issue,
+        bookingWindows: fields.windows,
+        bookingEmail: fields.email,
+        bookingOptions: result.options.slice(0, 3),
+      },
+      [],
+    );
+  }
+
+  if (result.status === "confirmed" && result.confirmedTime) {
+    return finalize(
+      confirmedBookingReply(result.confirmedTime),
+      clearAllForms(),
+      [phoneAction()],
+    );
+  }
+
+  // pending or error — plain waiting language, phone as fallback only
+  return finalize(pendingBookingReply(), clearAllForms(), [phoneAction()]);
 }
 
 /**
@@ -376,32 +510,155 @@ function leadActions() {
  * @param {string} message
  * @param {object} [session]
  */
-export function processMessage(message, session = {}) {
+export async function processMessage(message, session = {}) {
   const text = typeof message === "string" ? message : "";
   const sess = {
     leadStep: session.leadStep ?? null,
     leadName: session.leadName ?? null,
     leadPhone: session.leadPhone ?? null,
     leadAddress: session.leadAddress ?? null,
+    bookingStep: session.bookingStep ?? null,
+    bookingName: session.bookingName ?? null,
+    bookingPhone: session.bookingPhone ?? null,
+    bookingAddress: session.bookingAddress ?? null,
+    bookingIssue: session.bookingIssue ?? null,
+    bookingWindows: session.bookingWindows ?? null,
+    bookingEmail: session.bookingEmail ?? null,
+    bookingOptions: session.bookingOptions ?? null,
   };
 
-  // Emergency interrupts any in-progress lead form — always first.
+  // Emergency interrupts any in-progress lead or booking form — always first.
   const emergencyKind = classifyEmergency(text);
   if (emergencyKind || isEmergencyMessage(text)) {
     const kind = emergencyKind || "gas";
     const actions = isLifeSafetyEmergency(kind)
       ? [phoneAction()]
       : [phoneAction(), scheduleAction()];
-    return finalize(emergencyReply(kind), clearLeadSession(), actions);
+    return finalize(emergencyReply(kind), clearAllForms(), actions);
   }
 
-  // Cancel mid-form — never store a half-finished lead as complete.
-  if (sess.leadStep && isCancelMessage(text)) {
+  // Cancel mid-form — never store a half-finished lead/booking as complete.
+  if ((sess.leadStep || sess.bookingStep) && isCancelMessage(text)) {
     return finalize(
       `No problem — we stopped that request. I can still help with hours, memberships, Schedule Now, or common HVAC questions.`,
-      clearLeadSession(),
+      clearAllForms(),
       leadActions(),
     );
+  }
+
+  // ---- Booking capture: name → phone → address → issue → windows → email → submit ----
+  if (sess.bookingStep === "name") {
+    const name = validateName(text);
+    if (!name.ok) {
+      return finalize(
+        `What's your full name so we can set up the visit? ${bookingSkipHint()}`,
+        { ...sess, bookingStep: "name", bookingName: null },
+        bookingCollectActions(),
+      );
+    }
+    return finalize(
+      `Thanks, ${name.value}. What's the best phone number to reach you? ${bookingSkipHint()}`,
+      { ...sess, bookingStep: "phone", bookingName: name.value },
+      bookingCollectActions(),
+    );
+  }
+
+  if (sess.bookingStep === "phone") {
+    const phone = validatePhone(text);
+    if (!phone.ok) {
+      return finalize(
+        `What's the best phone number to reach you? ${bookingSkipHint()}`,
+        { ...sess, bookingStep: "phone" },
+        bookingCollectActions(),
+      );
+    }
+    return finalize(
+      `Got it. What's the service address — street, city, and ZIP?`,
+      { ...sess, bookingStep: "address", bookingPhone: phone.value },
+      bookingCollectActions(),
+    );
+  }
+
+  if (sess.bookingStep === "address") {
+    const address = validateBookingAddress(text);
+    if (!address.ok) {
+      const tip =
+        address.field === "zip"
+          ? `Please include the street, city, and a 5-digit ZIP.`
+          : `What's the service street, city, and ZIP?`;
+      return finalize(tip, { ...sess, bookingStep: "address" }, bookingCollectActions());
+    }
+    return finalize(
+      `Thanks. In a short note, what's going on or what service do you need?`,
+      { ...sess, bookingStep: "issue", bookingAddress: address.value },
+      bookingCollectActions(),
+    );
+  }
+
+  if (sess.bookingStep === "issue") {
+    const issue = validateIssue(text);
+    if (!issue.ok) {
+      return finalize(
+        `In a short note, what's going on or what service do you need?`,
+        { ...sess, bookingStep: "issue" },
+        bookingCollectActions(),
+      );
+    }
+    return finalize(
+      `What dates or time windows work best? You can also say next available.`,
+      { ...sess, bookingStep: "windows", bookingIssue: issue.value },
+      bookingCollectActions(),
+    );
+  }
+
+  if (sess.bookingStep === "windows") {
+    const windows = validateWindows(text);
+    if (!windows.ok) {
+      return finalize(
+        `What dates or time windows work best? You can also say next available.`,
+        { ...sess, bookingStep: "windows" },
+        bookingCollectActions(),
+      );
+    }
+    // Required fields are in — stop pushing the phone number.
+    return finalize(
+      `Got it. If you'd like a confirmation by email, share that address — or say skip.`,
+      {
+        ...sess,
+        bookingStep: "email",
+        bookingWindows: windows.value,
+      },
+      [],
+    );
+  }
+
+  if (sess.bookingStep === "email") {
+    const email = validateEmail(text, { optional: true });
+    if (!email.ok) {
+      return finalize(
+        `That email doesn't look right. Share an email address, or say skip.`,
+        { ...sess, bookingStep: "email" },
+        [],
+      );
+    }
+    const next = {
+      ...sess,
+      bookingStep: "email",
+      bookingEmail: email.value,
+    };
+    return finishBookingSubmit(next);
+  }
+
+  if (sess.bookingStep === "choose") {
+    const picked = parseOptionChoice(text, sess.bookingOptions || []);
+    if (!picked) {
+      return finalize(
+        formatOptionsReply(sess.bookingOptions || []),
+        sess,
+        [],
+      );
+    }
+    return finishBookingSubmit(sess, picked);
   }
 
   // Lead capture: name → phone → address → issue
@@ -472,7 +729,7 @@ export function processMessage(message, session = {}) {
     return finalize(
       `Thanks — someone from ${company.shortName} will follow up. ` +
         `If you need someone sooner, call ${company.phone} or use Schedule Now.`,
-      clearLeadSession(),
+      clearAllForms(),
       leadActions(),
     );
   }
@@ -531,9 +788,11 @@ export function processMessage(message, session = {}) {
       actions = [scheduleAction(), phoneAction()];
       break;
     case "scheduling":
-      reply = schedulingReply();
-      actions = [scheduleAction()];
-      break;
+      return finalize(
+        schedulingStartReply(),
+        { ...clearAllForms(), bookingStep: "name" },
+        bookingCollectActions(),
+      );
     case "no_heat":
     case "no_ac":
     case "no_heat_urgent":
@@ -580,7 +839,7 @@ export function processMessage(message, session = {}) {
       return finalize(
         `Sure — I can take a name, phone, service address, and a short note on the issue so someone from ${company.shortName} can follow up. ` +
           `What's a good name to start? ${leadSkipHint()}`,
-        { ...clearLeadSession(), leadStep: "name" },
+        { ...clearAllForms(), leadStep: "name" },
         leadActions(),
       );
     case "help":
@@ -596,7 +855,7 @@ export function processMessage(message, session = {}) {
     }
   }
 
-  return finalize(reply, clearLeadSession(), actions);
+  return finalize(reply, clearAllForms(), actions);
 }
 
 export function getCompany() {
@@ -606,8 +865,17 @@ export function getCompany() {
 export {
   ESSENTIALS_PITCH,
   LEADS_PATH,
+  BOOKINGS_PATH,
+  BOOKING_SOURCE,
   phoneAction,
   scheduleAction,
   validateLead,
+  validateBooking,
   formatPhoneDisplay,
+  buildHandoffText,
+  setBookingAdapter,
+  resetBookingAdapter,
+  createMockAdapter,
+  createLocalFileAdapter,
+  getBookingAdapter,
 };
