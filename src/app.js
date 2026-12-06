@@ -296,7 +296,10 @@ async function handleBooking(req) {
   });
   let reply =
     "Thanks — the team is lining up a time and will confirm with you. If you need someone sooner, call (605) 531-0945.";
-  if (adapterResult.status === "confirmed" && adapterResult.confirmedTime) {
+  if (adapterResult.status === "fallback") {
+    reply =
+      "Thanks — someone from Persic Heating & Air will follow up. If you need someone sooner, call (605) 531-0945.";
+  } else if (adapterResult.status === "confirmed" && adapterResult.confirmedTime) {
     reply = `You're set for ${adapterResult.confirmedTime}. If you need to change it, call (605) 531-0945.`;
   } else if (
     adapterResult.status === "options" &&

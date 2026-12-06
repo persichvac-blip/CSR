@@ -11,8 +11,8 @@ import {
   getCompany,
   ESSENTIALS_PITCH,
   LEADS_PATH,
-  BOOKINGS_PATH,
   BOOKING_SOURCE,
+  CHIEF_OF_STAFF_AGENT_ID,
   matchFaqArticle,
   setBookingAdapter,
   resetBookingAdapter,
@@ -26,7 +26,16 @@ import {
   validateEmail,
   validateWindows,
   validateBooking,
-  createLocalFileAdapter,
+  submitBooking,
+  buildHandoff,
+  getGrokBotConfig,
+  buildAuthHeaderValue,
+  postHandoffToGrokBot,
+  parseGrokBotResponse,
+  setBookingFetch,
+  resetBookingFetch,
+  storeBookingAsLead,
+  LEADS_FALLBACK_PATH,
 } from "../src/booking.js";
 import {
   FORBIDDEN_TERMS,
@@ -55,23 +64,26 @@ function wipeLeadsFileQuietly() {
   }
 }
 
-function wipeBookingsFileQuietly() {
-  try {
-    if (existsSync(BOOKINGS_PATH)) unlinkSync(BOOKINGS_PATH);
-  } catch {
-    /* ignore */
-  }
-}
-
 beforeEach(() => {
   wipeLeadsFileQuietly();
-  wipeBookingsFileQuietly();
   setBookingAdapter(createMockAdapter());
+  resetBookingFetch();
+  delete process.env.CADENCE_GROK_BOT_URL;
+  delete process.env.CADENCE_GROK_BOT_API_KEY;
+  delete process.env.CADENCE_GROK_BOT_AUTH_HEADER;
+  delete process.env.CADENCE_GROK_BOT_AUTH_SCHEME;
+  delete process.env.CADENCE_GROK_BOT_TIMEOUT_MS;
 });
 
 afterEach(() => {
   resetBookingAdapter();
-  wipeBookingsFileQuietly();
+  resetBookingFetch();
+  wipeLeadsFileQuietly();
+  delete process.env.CADENCE_GROK_BOT_URL;
+  delete process.env.CADENCE_GROK_BOT_API_KEY;
+  delete process.env.CADENCE_GROK_BOT_AUTH_HEADER;
+  delete process.env.CADENCE_GROK_BOT_AUTH_SCHEME;
+  delete process.env.CADENCE_GROK_BOT_TIMEOUT_MS;
 });
 
 describe("greeting", () => {
@@ -732,14 +744,13 @@ describe("booking handoff flow", () => {
     expect(s.reply).toMatch(/2\)/);
     expect(s.reply).toMatch(/3\)/);
     expect(s.reply).not.toMatch(/BOOKING REQUEST|Cadence AI CSR|handoff|CRM|queue|ticket/i);
-    expect(existsSync(BOOKINGS_PATH)).toBe(false);
+    expect(existsSync(LEADS_PATH)).toBe(false);
 
     s = await reply("1", s.session);
     expect(s.session.bookingStep).toBeNull();
     expect(s.reply).toMatch(/You're set for Tuesday 9:00 AM Central Time/);
     expect(s.reply).toContain("(605) 531-0945");
     expect(s.reply).not.toMatch(/BOOKING REQUEST|Cadence AI CSR|\bAI\b|handoff|CRM|queue|ticket/i);
-    expect(existsSync(BOOKINGS_PATH)).toBe(false);
   });
 
   test("rejects bad phone and zip during booking", async () => {
@@ -858,8 +869,12 @@ describe("booking handoff flow", () => {
     const confirmed = await reply("3", s.session);
     expect(confirmed.reply).toMatch(/You're set for Thursday 10:00 AM Central Time/);
 
-    // Local adapter pending path (still no real customer data committed)
-    setBookingAdapter(createLocalFileAdapter(BOOKINGS_PATH));
+    // Pending adapter: successful handoff without confirmedTime
+    setBookingAdapter({
+      async submit() {
+        return { status: "pending", confirmedTime: null };
+      },
+    });
     let p = await reply("Schedule Now");
     p = await reply("Jane Test", p.session);
     p = await reply("605-555-0199", p.session);
@@ -868,9 +883,7 @@ describe("booking handoff flow", () => {
     p = await reply("next available", p.session);
     p = await reply("skip", p.session);
     expect(p.reply.toLowerCase()).toMatch(/lining up a time|will confirm/);
-    expect(p.reply.toLowerCase()).not.toMatch(/you're set for/);
-    // File may exist after local adapter; never print contents — just wipe.
-    wipeBookingsFileQuietly();
+    expect(p.reply.toLowerCase()).not.toMatch(/you're set for|failed|error/);
   });
 
   test("validateBooking and POST /api/booking", async () => {
@@ -931,6 +944,193 @@ describe("booking handoff flow", () => {
     const data = await chat.json();
     expect(data.reply.toLowerCase()).toMatch(/name/);
     expect(data.reply).not.toMatch(/PLACEHOLDER|BOOKING REQUEST/);
+  });
+});
+
+
+describe("Grok Bot booking transport", () => {
+  const FAKE_KEY = "test-key-never-log-me-xyz";
+  const FAKE_URL = "http://127.0.0.1:9/prompt-endpoint";
+
+  const sampleFields = {
+    name: "Jane Test",
+    phone: "6055550199",
+    address: "123 Example St, Madison SD 57042",
+    issue: "Furnace making a loud noise",
+    windows: "next available",
+    email: null,
+  };
+
+  test("company stores Chief of Staff agent id", () => {
+    expect(company.chiefOfStaffAgentId).toBe(CHIEF_OF_STAFF_AGENT_ID);
+    expect(CHIEF_OF_STAFF_AGENT_ID).toBe("9a52896a-6182-4459-b4cd-9152a9d5c401");
+  });
+
+  test("exact BOOKING REQUEST body and Bearer auth on success", async () => {
+    resetBookingAdapter();
+    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
+    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    const calls = [];
+    setBookingFetch(async (url, init) => {
+      calls.push({ url: String(url), init });
+      return new Response(JSON.stringify({ status: "pending" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const { handoff, result } = await submitBooking(sampleFields);
+    expect(result.status).toBe("pending");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(FAKE_URL);
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].init.body).toBe(handoff.text);
+    expect(calls[0].init.body).toBe(buildHandoffText(sampleFields));
+    expect(calls[0].init.headers["content-type"]).toMatch(/text\/plain/);
+    expect(calls[0].init.headers.Authorization).toBe(`Bearer ${FAKE_KEY}`);
+    // Key must not appear in customer-facing reply path
+    const replyText = (
+      await reply("Schedule Now")
+    ).reply;
+    expect(JSON.stringify({ result, replyText })).not.toContain(FAKE_KEY);
+  });
+
+  test("auth header name and scheme are overridable", async () => {
+    resetBookingAdapter();
+    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
+    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    process.env.CADENCE_GROK_BOT_AUTH_HEADER = "X-Api-Key";
+    process.env.CADENCE_GROK_BOT_AUTH_SCHEME = "";
+    const calls = [];
+    setBookingFetch(async (_url, init) => {
+      calls.push(init);
+      return new Response("{}", { status: 200 });
+    });
+    await submitBooking(sampleFields);
+    expect(calls[0].headers["X-Api-Key"]).toBe(FAKE_KEY);
+    expect(calls[0].headers.Authorization).toBeUndefined();
+  });
+
+  test("non-2xx retries once then falls back to leads without failure wording", async () => {
+    resetBookingAdapter();
+    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
+    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    let hits = 0;
+    setBookingFetch(async () => {
+      hits += 1;
+      return new Response("nope", { status: 503 });
+    });
+    const { result } = await submitBooking(sampleFields);
+    expect(hits).toBe(2);
+    expect(result.status).toBe("fallback");
+    expect(existsSync(LEADS_PATH)).toBe(true);
+    // Never print leads contents — only assert file exists then wipe.
+    wipeLeadsFileQuietly();
+
+    setBookingAdapter(null);
+    resetBookingAdapter();
+    // Chat path uses override or real; force unconfigured-style fallback via adapter
+    setBookingAdapter({
+      async submit() {
+        storeBookingAsLead(sampleFields);
+        return { status: "fallback" };
+      },
+    });
+    let s = await reply("Schedule Now");
+    s = await reply("Jane Test", s.session);
+    s = await reply("605-555-0199", s.session);
+    s = await reply("123 Example St, Madison SD 57042", s.session);
+    s = await reply("No heat", s.session);
+    s = await reply("next available", s.session);
+    s = await reply("skip", s.session);
+    expect(s.reply.toLowerCase()).toMatch(/will follow up/);
+    expect(s.reply.toLowerCase()).not.toMatch(/fail|error|timeout|unable|couldn't/);
+    expect(s.reply).toContain("(605) 531-0945");
+    expect(s.reply).not.toContain(FAKE_KEY);
+  });
+
+  test("timeout retries once then falls back to leads", async () => {
+    resetBookingAdapter();
+    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
+    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    process.env.CADENCE_GROK_BOT_TIMEOUT_MS = "50";
+    let hits = 0;
+    setBookingFetch(async (_url, init) => {
+      hits += 1;
+      await new Promise((_, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    });
+    const { result } = await submitBooking(sampleFields);
+    expect(hits).toBe(2);
+    expect(result.status).toBe("fallback");
+    expect(existsSync(LEADS_PATH)).toBe(true);
+    wipeLeadsFileQuietly();
+  });
+
+  test("not configured falls back to leads and never posts", async () => {
+    resetBookingAdapter();
+    delete process.env.CADENCE_GROK_BOT_URL;
+    delete process.env.CADENCE_GROK_BOT_API_KEY;
+    let hits = 0;
+    setBookingFetch(async () => {
+      hits += 1;
+      return new Response("{}", { status: 200 });
+    });
+    const cfg = getGrokBotConfig();
+    expect(cfg.configured).toBe(false);
+    const { result } = await submitBooking(sampleFields);
+    expect(hits).toBe(0);
+    expect(result.status).toBe("fallback");
+    expect(existsSync(LEADS_PATH)).toBe(true);
+    wipeLeadsFileQuietly();
+  });
+
+  test("structured confirmedTime only; receipt alone is pending", () => {
+    expect(parseGrokBotResponse({ accepted: true }).status).toBe("pending");
+    expect(parseGrokBotResponse({ status: "pending" }).status).toBe("pending");
+    expect(
+      parseGrokBotResponse({
+        status: "confirmed",
+        confirmedTime: "Friday 2:00 PM Central Time",
+      }),
+    ).toEqual({
+      status: "confirmed",
+      confirmedTime: "Friday 2:00 PM Central Time",
+    });
+  });
+
+  test("API key never appears in output or auth helper dump without env", () => {
+    process.env.CADENCE_GROK_BOT_URL = FAKE_URL;
+    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    const cfg = getGrokBotConfig();
+    const header = buildAuthHeaderValue(cfg);
+    expect(header).toContain(FAKE_KEY);
+    // Serialized public surfaces must not include the key
+    const publicBlob = JSON.stringify({
+      company: getCompany(),
+      cfgPublic: { configured: cfg.configured, url: cfg.url, authHeader: cfg.authHeader },
+      agentId: CHIEF_OF_STAFF_AGENT_ID,
+    });
+    expect(publicBlob).not.toContain(FAKE_KEY);
+  });
+
+  test("{agentId} placeholder in URL is substituted", async () => {
+    resetBookingAdapter();
+    process.env.CADENCE_GROK_BOT_URL =
+      "http://127.0.0.1:9/agents/{agentId}/prompt";
+    process.env.CADENCE_GROK_BOT_API_KEY = FAKE_KEY;
+    const calls = [];
+    setBookingFetch(async (url) => {
+      calls.push(String(url));
+      return new Response("{}", { status: 200 });
+    });
+    await submitBooking(sampleFields);
+    expect(calls[0]).toBe(
+      `http://127.0.0.1:9/agents/${CHIEF_OF_STAFF_AGENT_ID}/prompt`,
+    );
   });
 });
 

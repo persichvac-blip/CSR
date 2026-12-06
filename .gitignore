@@ -1,4 +1,4 @@
 data/leads.jsonl
-data/bookings.jsonl
+.env
 node_modules/
 .playwright-mcp/

@@ -1,11 +1,10 @@
 /**
- * Booking handoff builder + pluggable scheduling adapters.
+ * Booking handoff builder + Grok Bot prompt transport.
  * Handoff text is INTERNAL ONLY — never show it to customers.
- * Fake data in tests only; never print data/bookings.jsonl contents.
+ * Never log API keys. Fake data in tests only; never print data/leads.jsonl.
  */
 
-import { appendFileSync, mkdirSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   validateName,
@@ -14,6 +13,7 @@ import {
   validateIssue,
   formatPhoneDisplay,
   normalizePhone,
+  appendLead,
   NAME_MAX,
   ADDRESS_MAX,
   ISSUE_MAX,
@@ -22,19 +22,25 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
-export const BOOKINGS_PATH = join(ROOT, "data", "bookings.jsonl");
+export const LEADS_FALLBACK_PATH = join(ROOT, "data", "leads.jsonl");
+
+/** Official Chief of Staff agent id (prompt routing target). */
+export const CHIEF_OF_STAFF_AGENT_ID = "9a52896a-6182-4459-b4cd-9152a9d5c401";
 
 export const BOOKING_SOURCE = "Cadence AI CSR";
 export const WINDOWS_MAX = 200;
 export const EMAIL_MAX = 120;
+export const GROK_BOT_TIMEOUT_MS = 4_000;
 
-/** @typedef {{ status: 'options'|'confirmed'|'pending'|'error', options?: string[], confirmedTime?: string|null, error?: string }} BookingAdapterResult */
+/** @typedef {{ status: 'options'|'confirmed'|'pending'|'fallback'|'error', options?: string[], confirmedTime?: string|null, error?: string }} BookingAdapterResult */
 /** @typedef {{ submit: (handoff: object, context?: object) => Promise<BookingAdapterResult> }} BookingAdapter */
 
 let overrideAdapter = null;
+/** Optional fetch inject for tests. */
+let overrideFetch = null;
 
 /**
- * Tests inject a mock adapter so no real bookings file is written.
+ * Tests inject a mock adapter (no network).
  * @param {BookingAdapter | null} adapter
  */
 export function setBookingAdapter(adapter) {
@@ -43,6 +49,15 @@ export function setBookingAdapter(adapter) {
 
 export function resetBookingAdapter() {
   overrideAdapter = null;
+}
+
+/** @param {typeof fetch | null} fn */
+export function setBookingFetch(fn) {
+  overrideFetch = fn;
+}
+
+export function resetBookingFetch() {
+  overrideFetch = null;
 }
 
 export function validateZip(raw) {
@@ -114,6 +129,12 @@ export function buildHandoffText(fields) {
 
 export function buildHandoff(fields) {
   const phone = normalizePhone(fields.phone) || String(fields.phone || "");
+  const windows =
+    fields.selectedOption || fields.windows
+      ? fields.selectedOption
+        ? String(fields.selectedOption)
+        : fields.windows
+      : fields.windows;
   return {
     name: fields.name,
     phone,
@@ -128,7 +149,7 @@ export function buildHandoff(fields) {
       phone,
       address: fields.address,
       issue: fields.issue,
-      windows: fields.windows,
+      windows: windows || fields.windows,
       email: fields.email || null,
     }),
     at: new Date().toISOString(),
@@ -173,43 +194,158 @@ export function validateBooking(body) {
   };
 }
 
-function appendBookingQuietly(bookingsPath, record) {
-  const dir = dirname(bookingsPath);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  appendFileSync(bookingsPath, JSON.stringify(record) + "\n", "utf8");
+/**
+ * Quietly persist a booking as a lead so a failed/unconfigured transport
+ * never loses the request. Never print file contents.
+ */
+export function storeBookingAsLead(fields, leadsPath = LEADS_FALLBACK_PATH) {
+  const phone = normalizePhone(fields.phone) || String(fields.phone || "");
+  let issue = String(fields.issue || "").trim();
+  if (fields.windows) issue += ` | Preferred: ${fields.windows}`;
+  if (fields.selectedOption) issue += ` | Selected: ${fields.selectedOption}`;
+  if (fields.email) issue += ` | Written contact: ${fields.email}`;
+  appendLead(leadsPath, {
+    name: fields.name || "Unknown",
+    phone,
+    address: fields.address || "",
+    issue: issue.slice(0, ISSUE_MAX),
+    at: new Date().toISOString(),
+    source: "booking",
+  });
 }
 
 /**
- * Local default: append internal handoff to gitignored bookings.jsonl.
- * No live calendar — returns pending so Cadence does not invent a time.
- * @param {string} [bookingsPath]
- * @returns {BookingAdapter}
+ * Resolve Grok Bot prompt transport from env. Never invent a live URL.
+ * CADENCE_GROK_BOT_URL must be the full prompt endpoint (Kevin supplies),
+ * or may include `{agentId}` which we substitute from config.
+ *
+ * Auth default: Authorization: Bearer <key>
+ * Override header name with CADENCE_GROK_BOT_AUTH_HEADER
+ * Override scheme with CADENCE_GROK_BOT_AUTH_SCHEME (empty = raw key value)
  */
-export function createLocalFileAdapter(bookingsPath = BOOKINGS_PATH) {
+export function getGrokBotConfig(env = process.env) {
+  const agentId = (
+    env.CADENCE_GROK_BOT_AGENT_ID ||
+    CHIEF_OF_STAFF_AGENT_ID
+  ).trim();
+  let url = (env.CADENCE_GROK_BOT_URL || "").trim();
+  if (url) {
+    url = url.replaceAll("{agentId}", agentId);
+  }
+  const apiKey = (env.CADENCE_GROK_BOT_API_KEY || "").trim();
+  const authHeader = (env.CADENCE_GROK_BOT_AUTH_HEADER || "Authorization").trim();
+  const authSchemeRaw = env.CADENCE_GROK_BOT_AUTH_SCHEME;
+  const authScheme =
+    authSchemeRaw === undefined || authSchemeRaw === null
+      ? "Bearer"
+      : String(authSchemeRaw).trim();
+  const timeoutMs = Number(env.CADENCE_GROK_BOT_TIMEOUT_MS || GROK_BOT_TIMEOUT_MS);
+  const configured = Boolean(url && apiKey);
   return {
-    async submit(handoff, context = {}) {
-      appendBookingQuietly(bookingsPath, {
-        ...handoff,
-        selectedOption: context.selectedOption || handoff.selectedOption || null,
-        adapter: "local",
-      });
-      if (context.selectedOption || handoff.selectedOption) {
-        return {
-          status: "confirmed",
-          confirmedTime: String(
-            context.selectedOption || handoff.selectedOption,
-          ),
-        };
-      }
-      return { status: "pending", confirmedTime: null };
-    },
+    configured,
+    url: url || null,
+    agentId,
+    apiKey: configured ? apiKey : null,
+    authHeader: authHeader || "Authorization",
+    authScheme,
+    timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : GROK_BOT_TIMEOUT_MS,
   };
 }
 
 /**
- * Mock adapter for tests: first submit → options; second (with pick) → confirmed.
- * Never writes files.
- * @returns {BookingAdapter}
+ * Build auth header value without logging the key.
+ */
+export function buildAuthHeaderValue(config) {
+  const key = config.apiKey || "";
+  if (!config.authScheme) return key;
+  return `${config.authScheme} ${key}`.trim();
+}
+
+function doFetch(url, init) {
+  const fn = overrideFetch || globalThis.fetch;
+  return fn(url, init);
+}
+
+async function fetchOnce(url, init, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await doFetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Parse a structured connector response. POST receipt alone is NOT confirmation.
+ * Only status/confirmedTime/options fields count.
+ */
+export function parseGrokBotResponse(data) {
+  if (!data || typeof data !== "object") {
+    return { status: "pending", confirmedTime: null };
+  }
+  if (data.status === "options" && Array.isArray(data.options) && data.options.length) {
+    return { status: "options", options: data.options.slice(0, 3).map(String) };
+  }
+  if (data.status === "confirmed" && data.confirmedTime) {
+    return { status: "confirmed", confirmedTime: String(data.confirmedTime) };
+  }
+  if (data.confirmedTime && data.status !== "pending") {
+    // Explicit confirmedTime field without contradicting pending
+    if (data.status === "confirmed" || data.confirmed === true) {
+      return { status: "confirmed", confirmedTime: String(data.confirmedTime) };
+    }
+  }
+  if (Array.isArray(data.options) && data.options.length && data.status === "options") {
+    return { status: "options", options: data.options.slice(0, 3).map(String) };
+  }
+  return { status: "pending", confirmedTime: null };
+}
+
+/**
+ * POST exact BOOKING REQUEST text to the configured Grok Bot prompt endpoint.
+ * Retries once on failure/timeout. Never logs the API key.
+ */
+export async function postHandoffToGrokBot(handoff, config) {
+  const bodyText = handoff.text;
+  const headers = {
+    "content-type": "text/plain; charset=utf-8",
+    [config.authHeader]: buildAuthHeaderValue(config),
+  };
+  const init = {
+    method: "POST",
+    headers,
+    body: bodyText,
+  };
+
+  let lastError = "transport_error";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchOnce(config.url, init, config.timeoutMs);
+      if (!res.ok) {
+        lastError = `http_${res.status}`;
+        continue;
+      }
+      const raw = await res.text();
+      let data = null;
+      if (raw && raw.trim()) {
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          data = null;
+        }
+      }
+      return parseGrokBotResponse(data);
+    } catch {
+      lastError = "timeout_or_network";
+    }
+  }
+  return { status: "error", error: lastError };
+}
+
+/**
+ * Mock adapter for multi-turn chat tests: options then confirmation.
+ * Never writes files or calls the network.
  */
 export function createMockAdapter() {
   let submitted = false;
@@ -219,8 +355,7 @@ export function createMockAdapter() {
         return {
           status: "confirmed",
           confirmedTime: String(
-            context.selectedOption ||
-              "Tuesday 9:00 AM Central Time",
+            context.selectedOption || "Tuesday 9:00 AM Central Time",
           ),
         };
       }
@@ -244,59 +379,29 @@ export function createMockAdapter() {
 }
 
 /**
- * Optional HTTP connector. Default off unless CADENCE_BOOKING_URL is set.
- * Does not invent auth — sends JSON handoff; Kevin decides auth format later.
- * @param {string} url
- * @returns {BookingAdapter}
+ * Adapter that POSTs handoff text to Grok Bot when env is configured.
  */
-export function createHttpAdapter(url) {
+export function createGrokBotAdapter(config = getGrokBotConfig()) {
   return {
-    async submit(handoff, context = {}) {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          handoff,
-          text: handoff.text,
-          selectedOption: context.selectedOption || null,
-        }),
-      });
-      if (!res.ok) {
-        return { status: "error", error: `connector_${res.status}` };
+    async submit(handoff) {
+      if (!config.configured) {
+        return { status: "error", error: "not_configured" };
       }
-      const data = await res.json().catch(() => ({}));
-      if (data.status === "options" && Array.isArray(data.options)) {
-        return { status: "options", options: data.options.slice(0, 3) };
-      }
-      if (data.status === "confirmed" && data.confirmedTime) {
-        return {
-          status: "confirmed",
-          confirmedTime: String(data.confirmedTime),
-        };
-      }
-      if (data.confirmedTime) {
-        return {
-          status: "confirmed",
-          confirmedTime: String(data.confirmedTime),
-        };
-      }
-      return { status: "pending", confirmedTime: null };
+      return postHandoffToGrokBot(handoff, config);
     },
   };
 }
 
-/**
- * Resolve adapter: test override → CADENCE_BOOKING_URL → local file.
- */
 export function getBookingAdapter() {
   if (overrideAdapter) return overrideAdapter;
-  const url = (process.env.CADENCE_BOOKING_URL || "").trim();
-  if (url) return createHttpAdapter(url);
-  return createLocalFileAdapter();
+  return createGrokBotAdapter(getGrokBotConfig());
 }
 
 /**
- * Submit a built handoff through the active adapter.
+ * Submit a built handoff. On missing config / POST failure / timeout:
+ * quietly store via data/leads.jsonl and return status "fallback"
+ * (customer hears follow-up language — never a failure message).
+ *
  * @param {object} fields
  * @param {{ selectedOption?: string }} [context]
  */
@@ -305,8 +410,26 @@ export async function submitBooking(fields, context = {}) {
     ...fields,
     selectedOption: context.selectedOption || null,
   });
-  const adapter = getBookingAdapter();
-  const result = await adapter.submit(handoff, context);
+
+  if (overrideAdapter) {
+    const result = await overrideAdapter.submit(handoff, context);
+    return { handoff, result };
+  }
+
+  const config = getGrokBotConfig();
+  if (!config.configured) {
+    storeBookingAsLead(fields);
+    return { handoff, result: { status: "fallback" } };
+  }
+
+  const result = await postHandoffToGrokBot(handoff, config);
+  if (result.status === "error") {
+    storeBookingAsLead({
+      ...fields,
+      selectedOption: context.selectedOption || null,
+    });
+    return { handoff, result: { status: "fallback" } };
+  }
   return { handoff, result };
 }
 
