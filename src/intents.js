@@ -152,7 +152,15 @@ export function detectIntent(message, session = {}) {
     return "scheduling";
   }
 
-  if (/\b(review|rating|google\s+stars?|stars?\s+on\s+google)\b/i.test(text)) {
+  // Keep bare "rating" out of reviews so MERV filter rating FAQ can match.
+  if (
+    /\b(reviews?|google\s+(?:rating|stars?)|stars?\s+on\s+google|leave\s+a\s+review|how\s+(?:are|good)\s+(?:you|y'?all)\s+rated)\b/i.test(
+      text,
+    ) ||
+    /\b(?:what(?:'s| is)\s+(?:your\s+)?(?:google\s+)?rating|5\.0|five\s+star)\b/i.test(
+      text,
+    )
+  ) {
     return "reviews";
   }
 

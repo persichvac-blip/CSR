@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import {
   processMessage,
   getCompany,
+  matchFaqArticle,
   ESSENTIALS_PITCH,
   LEADS_PATH,
 } from "../src/engine.js";
@@ -289,5 +290,82 @@ describe("install facts", () => {
 describe("displayName", () => {
   test("company displayName is Cadence", () => {
     expect(company.displayName).toBe("Cadence");
+  });
+});
+
+describe("live FAQ articles", () => {
+  test("filter change frequency matches verified public guidance", () => {
+    const { reply: text } = reply("How often should I change my furnace filter?");
+    expect(text.toLowerCase()).toMatch(/1–3 months|1-3 months|30–90|30-90/);
+    expect(text.toLowerCase()).toMatch(/monthly/);
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  test("MERV guidance follows live site (MERV 8 / 5–8, not highest)", () => {
+    const { reply: text } = reply("What MERV rating should I use?");
+    expect(text).toMatch(/MERV 8/);
+    expect(text).toMatch(/MERV 5–8|MERV 5-8/);
+    expect(text.toLowerCase()).toMatch(/merv 13/);
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  test("duct cleaning frequency from live FAQ", () => {
+    const { reply: text } = reply("How often should air ducts be cleaned?");
+    expect(text.toLowerCase()).toMatch(/3 years|every 3 year/);
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  test("do not just add Freon", () => {
+    const { reply: text } = reply("Can I just add more Freon to my AC?");
+    expect(text.toLowerCase()).toMatch(/don't just add|do not just add|no — don't|no - don't|sealed system|leak/);
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  test("do not cover outdoor AC unit", () => {
+    const { reply: text } = reply("Should I cover my outdoor AC unit for winter?");
+    expect(text.toLowerCase()).toMatch(/\bno\b/);
+    expect(text.toLowerCase()).toMatch(/cover|rodents|moisture/);
+  });
+
+  test("do not heat the house with the oven", () => {
+    const { reply: text } = reply("Is it safe to heat my house with the oven?");
+    expect(text.toLowerCase()).toMatch(/\bno\b/);
+    expect(text.toLowerCase()).toMatch(/oven|stovetop|carbon monoxide|space heater/);
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  test("furnace blowing cold air tips", () => {
+    const { reply: text } = reply("Why is my furnace blowing cold air?");
+    expect(text.toLowerCase()).toMatch(/auto|filter|defrost|burner/);
+  });
+
+  test("pilot light / ignition FAQ", () => {
+    const { reply: text } = reply("Is my pilot light out?");
+    expect(text.toLowerCase()).toMatch(/electronic ignition|standing pilot|igniter|flame sensor/);
+  });
+
+  test("fall furnace prep from public tip", () => {
+    const { reply: text } = reply("What should I do for fall furnace prep?");
+    expect(text.toLowerCase()).toMatch(/filter|thermostat|co|smoke/);
+  });
+
+  test("services overview", () => {
+    const { reply: text } = reply("What HVAC services do you offer?");
+    expect(text.toLowerCase()).toMatch(/furnace|ac|duct cleaning|membership/);
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  test("matchFaqArticle returns verified ids", () => {
+    expect(matchFaqArticle("change my furnace filter")?.id).toBe(
+      "filter-change-frequency",
+    );
+    expect(matchFaqArticle("add freon")?.id).toBe("freon-refrigerant");
+    expect(matchFaqArticle("cover outdoor unit")?.id).toBe("cover-outdoor-ac");
+  });
+
+  test("emergency still wins over FAQ gas wording", () => {
+    const { reply: text } = reply("I smell gas near the furnace");
+    expect(text.toLowerCase()).toMatch(/leave the house/);
+    expect(text).toContain("(605) 531-0945");
   });
 });
