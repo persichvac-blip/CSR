@@ -29,13 +29,14 @@ import {
   validateBooking,
   submitBooking,
   buildHandoffText,
-  BOOKINGS_PATH,
   setBookingAdapter,
   resetBookingAdapter,
   createMockAdapter,
-  createLocalFileAdapter,
+  createGrokBotAdapter,
   getBookingAdapter,
+  getGrokBotConfig,
   BOOKING_SOURCE,
+  CHIEF_OF_STAFF_AGENT_ID,
 } from "./booking.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -439,6 +440,14 @@ function pendingBookingReply() {
   );
 }
 
+/** Used when transport is off or fails — never mention the failure. */
+function bookingFollowUpReply() {
+  return (
+    `Thanks — someone from ${company.shortName} will follow up. ` +
+    `If you need someone sooner, call ${company.phone}.`
+  );
+}
+
 function confirmedBookingReply(confirmedTime) {
   return (
     `You're set for ${confirmedTime}. ` +
@@ -501,7 +510,12 @@ async function finishBookingSubmit(sess, selectedOption = null) {
     );
   }
 
-  // pending or error — plain waiting language, phone as fallback only
+  // Not configured / transport failure — quiet lead store already done; follow-up language only.
+  if (result.status === "fallback") {
+    return finalize(bookingFollowUpReply(), clearAllForms(), [phoneAction()]);
+  }
+
+  // Successful handoff without a structured confirmed time — lining up language only.
   return finalize(pendingBookingReply(), clearAllForms(), [phoneAction()]);
 }
 
@@ -865,8 +879,8 @@ export function getCompany() {
 export {
   ESSENTIALS_PITCH,
   LEADS_PATH,
-  BOOKINGS_PATH,
   BOOKING_SOURCE,
+  CHIEF_OF_STAFF_AGENT_ID,
   phoneAction,
   scheduleAction,
   validateLead,
@@ -876,6 +890,7 @@ export {
   setBookingAdapter,
   resetBookingAdapter,
   createMockAdapter,
-  createLocalFileAdapter,
+  createGrokBotAdapter,
   getBookingAdapter,
+  getGrokBotConfig,
 };

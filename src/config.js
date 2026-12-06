@@ -3,6 +3,10 @@
 export const PORT = 8795;
 export const HOST = "127.0.0.1";
 
+/** Chief of Staff Grok Bot agent — booking handoffs route here only. */
+export const CHIEF_OF_STAFF_AGENT_ID =
+  "9a52896a-6182-4459-b4cd-9152a9d5c401";
+
 /** Forbidden customer-facing terms (case-insensitive, word-boundary matched). */
 export const FORBIDDEN_TERMS = [
   "CRM",

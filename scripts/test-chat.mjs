@@ -56,14 +56,15 @@ Suite covers Cadence greetings, forbidden-term scans, NAP/hours, service area
 (never “outside”), membership published fees only, Essentials pitch, price
 refusals, in-chat Schedule Now booking handoff (field order, zip/phone
 validation, optional email, emergency interrupt, forbidden-term scan, handoff
-format, mock adapter options→confirm), review non-solicitation, FAQ vs
-service-call matching, no-heat/no-AC + urgent comfort, gas/CO/fire/water
-emergency regressions (phone-only life-safety actions), lead cancel + emergency
-interrupt, \`validateLead\` / \`POST /api/lead\`, \`POST /api/booking\`, and
-demo/embed/widget UI strings.
+format, mock adapter options→confirm, Grok Bot POST stub: exact body + auth,
+success/non-2xx/timeout/not-configured → leads fallback, key never in output),
+review non-solicitation, FAQ vs service-call matching, no-heat/no-AC + urgent
+comfort, gas/CO/fire/water emergency regressions (phone-only life-safety),
+lead cancel + emergency interrupt, \`validateLead\` / \`POST /api/lead\`,
+\`POST /api/booking\`, and demo/embed/widget UI strings.
 
 Fake contact data only (e.g. Jane Test, 605-555-0199). Never reads
-\`data/leads.jsonl\` or \`data/bookings.jsonl\` contents.
+\`data/leads.jsonl\` contents. No real network calls.
 
 ## Raw output
 
