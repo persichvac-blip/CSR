@@ -619,3 +619,144 @@ describe("live FAQ articles", () => {
   });
 });
 
+const CADENCE_FORBIDDEN_SCAN = [
+  "bot",
+  "AI",
+  "chatbot",
+  "CRM",
+  "handoff",
+  "queue",
+  "language model",
+];
+
+const SAMPLE_REPLIES = [
+  "",
+  "Hi",
+  "What are your hours?",
+  "Where are you?",
+  "What's your number?",
+  "Do you serve Tea?",
+  "Do you come to Springfield?",
+  "memberships",
+  "What does Essentials include?",
+  "Comfort Club",
+  "How much to fix my AC?",
+  "diagnostic fee?",
+  "install price?",
+  "Book me Tuesday at 2",
+  "leave a review",
+  "Google rating?",
+  "How often should I change my furnace filter?",
+  "MERV filter?",
+  "duct cleaning?",
+  "Freon low?",
+  "winter furnace prep",
+  "furnace not heating",
+  "AC won't turn on",
+  "No heat and the house is freezing",
+  "I smell gas",
+  "CO alarm",
+  "Please call me back",
+];
+
+describe("Cadence suite scan", () => {
+  test("sampled replies mention Cadence on greetings and never forbidden terms", () => {
+    const greet = reply("");
+    expect(greet.reply).toMatch(/Cadence/);
+    expect(greet.reply).toMatch(/Persic Heating & Air/);
+    const hi = reply("Hi");
+    expect(hi.reply).toMatch(/Cadence/);
+    expect(hi.reply).toMatch(/Persic Heating & Air/);
+
+    for (const msg of SAMPLE_REPLIES) {
+      const { reply: text } = reply(msg);
+      expect(containsForbidden(text)).toBe(false);
+      assertNoForbidden(text);
+      for (const bad of CADENCE_FORBIDDEN_SCAN) {
+        expect(
+          new RegExp(`\\b${bad.replace(/ /g, "\\s+")}\\b`, "i").test(text),
+        ).toBe(false);
+      }
+    }
+  });
+
+  test("membership replies only allow published dollar amounts", () => {
+    for (const msg of [
+      "What memberships do you offer?",
+      "Comfort Club pricing",
+      "Priority Elite",
+      "Annual 179",
+      "Bi-Annual",
+      "Premium 399",
+    ]) {
+      const { reply: text } = reply(msg);
+      expect(text).not.toMatch(/Comfort Club|Priority Elite/);
+      expect(text).not.toMatch(/\$179|\$299|\$399/);
+      const dollars = text.match(/\$\d+/g) || [];
+      for (const d of dollars) {
+        expect(["$16", "$176", "$27", "$297", "$38", "$418"]).toContain(d);
+      }
+    }
+  });
+
+  test("hours/location include NAP and never Colman or other phones", () => {
+    const hours = reply("What are your hours?");
+    expect(hours.reply).toMatch(/Monday/);
+    expect(hours.reply).toMatch(/8 AM/);
+    expect(hours.reply).toMatch(/5 PM/);
+    expect(hours.reply).toMatch(/Central/);
+    expect(hours.reply).toContain("(605) 531-0945");
+    const loc = reply("Where are you?");
+    expect(loc.reply).toContain("1317 John Deere Cir, Madison SD");
+    expect(loc.reply.toLowerCase()).not.toContain("colman");
+    const phones =
+      `${hours.reply} ${loc.reply}`.match(/\(\d{3}\) \d{3}-\d{4}/g) || [];
+    expect(phones.every((p) => p === "(605) 531-0945")).toBe(true);
+  });
+
+  test("service-area unknown town is never refused as outside", () => {
+    const { reply: text } = reply("Do you serve Aberdeen?");
+    expect(text.toLowerCase()).not.toMatch(
+      /outside|don't serve|do not serve|not in our (area|service)/,
+    );
+    expect(text).toMatch(/Schedule Now|callback/i);
+  });
+
+  test("life-safety emergencies have phone and no Schedule Now action", () => {
+    for (const msg of [
+      "I smell gas",
+      "carbon monoxide alarm",
+      "smoke in the basement",
+      "standing water by the furnace with power on",
+    ]) {
+      const r = reply(msg);
+      expect(detectIntent(msg)).toBe("emergency");
+      expect(r.reply).toMatch(/\(605\) 531-0945|605-531-0945/);
+      expect(r.actions.some((a) => a.type === "schedule")).toBe(false);
+      expect(r.actions.some((a) => a.type === "phone")).toBe(true);
+      if (/gas|carbon|co alarm/i.test(msg)) {
+        expect(r.reply.toLowerCase()).toMatch(/leave|911|gas company/);
+      }
+    }
+  });
+
+  test("UI strings stay free of bot/AI/chatbot labels", async () => {
+    const { createHandler } = await import("../src/app.js");
+    const handler = createHandler();
+    for (const path of ["/demo", "/embed"]) {
+      const res = await handler(new Request(`http://127.0.0.1${path}`));
+      const html = await res.text();
+      expect(html).toMatch(/Cadence/);
+      expect(html).toMatch(/Persic Heating & Air/);
+      expect(html.toLowerCase()).not.toMatch(/\b(bot|chatbot|ai assistant)\b/);
+      expect(html).toMatch(/aria-live="polite"/);
+      expect(html).toMatch(/LOCAL DEMO ONLY|Chat with Cadence/);
+      expect(html).toMatch(/Repair prices are not quoted/);
+    }
+    const widget = await (
+      await handler(new Request("http://127.0.0.1/widget.js"))
+    ).text();
+    expect(widget).toContain("Chat with Cadence at Persic Heating & Air");
+    expect(widget.toLowerCase()).not.toMatch(/\b(bot|chatbot)\b/);
+  });
+});
