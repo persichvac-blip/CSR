@@ -11,11 +11,67 @@ import { detectIntent, isEmergencyMessage } from "./intents.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
 const COMPANY_PATH = join(ROOT, "knowledge", "company.json");
+const FAQ_PATH = join(ROOT, "knowledge", "faq.json");
 const LEADS_PATH = join(ROOT, "data", "leads.jsonl");
 
 const company = JSON.parse(readFileSync(COMPANY_PATH, "utf8"));
+const faqData = JSON.parse(readFileSync(FAQ_PATH, "utf8"));
 
 const ESSENTIALS_PITCH = company.essentialsPitch;
+
+function allFaqArticles() {
+  const categories = Array.isArray(faqData?.categories) ? faqData.categories : [];
+  const articles = [];
+  for (const cat of categories) {
+    for (const article of cat.articles || []) {
+      if (article?.id && article?.answer) articles.push(article);
+    }
+  }
+  return articles;
+}
+
+/**
+ * Match a customer message to a public FAQ article by keyword hits.
+ * @param {string} message
+ */
+export function matchFaqArticle(message) {
+  const text = (message || "").toLowerCase();
+  if (!text.trim()) return null;
+
+  let best = null;
+  let bestScore = 0;
+
+  for (const article of allFaqArticles()) {
+    const keywords = Array.isArray(article.keywords) ? article.keywords : [];
+    let score = 0;
+    for (const kw of keywords) {
+      const needle = String(kw || "").toLowerCase().trim();
+      if (!needle) continue;
+      if (text.includes(needle)) {
+        score += Math.max(1, needle.split(/\s+/).length);
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = article;
+    }
+  }
+
+  return bestScore > 0 ? best : null;
+}
+
+const SIMPLE_FAQ_TO_ARTICLE = {
+  filterChange: "filter-change-frequency",
+  merv: "merv-rating",
+  ductCleaning: "duct-cleaning-frequency",
+  refrigerant: "freon-refrigerant",
+  winterPrep: "fall-furnace-prep",
+};
+
+function faqArticleById(id) {
+  return allFaqArticles().find((a) => a.id === id) || null;
+}
+
 
 function phoneAction() {
   return {
@@ -206,6 +262,11 @@ function serviceVisitReply(kind) {
 }
 
 function faqReply(key) {
+  const articleId = SIMPLE_FAQ_TO_ARTICLE[key];
+  if (articleId) {
+    const article = faqArticleById(articleId);
+    if (article?.answer) return article.answer;
+  }
   const faq = company.simpleFaq || {};
   return faq[key] || fallbackReply();
 }
@@ -370,13 +431,24 @@ export function processMessage(message, session = {}) {
     case "no_heat":
     case "no_ac":
     case "no_heat_urgent":
-    case "no_ac_urgent":
+    case "no_ac_urgent": {
+      const tip = matchFaqArticle(text);
+      if (
+        tip &&
+        (intent === "no_heat" || intent === "no_ac") &&
+        /^(why|how|is my|what)\b/i.test(text.trim())
+      ) {
+        reply = tip.answer;
+        actions = [scheduleAction(), phoneAction()];
+        break;
+      }
       reply = serviceVisitReply(intent);
       actions =
         intent === "no_heat_urgent" || intent === "no_ac_urgent"
           ? [phoneAction(), scheduleAction()]
           : [scheduleAction(), phoneAction()];
       break;
+    }
     case "faq_filter":
       reply = faqReply("filterChange");
       break;
@@ -410,10 +482,12 @@ export function processMessage(message, session = {}) {
       actions = [scheduleAction(), phoneAction()];
       break;
     case "fallback":
-    default:
-      reply = fallbackReply();
+    default: {
+      const faqHit = matchFaqArticle(text);
+      reply = faqHit ? faqHit.answer : fallbackReply();
       actions = [scheduleAction(), phoneAction()];
       break;
+    }
   }
 
   return finalize(reply, { leadStep: null, leadName: null }, actions);
