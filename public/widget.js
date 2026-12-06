@@ -7,6 +7,7 @@
   window.__persicCadenceWidgetLoaded = true;
 
   var BRAND = "#00bfff";
+  var BRAND_INK = "#17324d";
   var LABEL = "Chat with Cadence at Persic Heating & Air";
 
   function scriptOrigin() {
@@ -29,36 +30,41 @@
 
   var btn = document.createElement("button");
   btn.type = "button";
+  btn.id = "persic-cadence-launcher";
   btn.setAttribute("aria-label", LABEL);
   btn.setAttribute("title", LABEL);
-  btn.textContent = "Chat";
+  btn.innerHTML =
+    '<span aria-hidden="true" style="display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#fff;color:#00344d;font:700 16px Trebuchet MS,Segoe UI,sans-serif;margin-right:8px">C</span><span>Chat</span>';
   Object.assign(btn.style, {
     position: "fixed",
-    right: "20px",
-    bottom: "20px",
+    right: "16px",
+    bottom: "16px",
     zIndex: "2147483000",
     background: BRAND,
-    color: "#fff",
+    color: BRAND_INK,
     border: "0",
     borderRadius: "999px",
-    padding: "14px 18px",
-    font: '600 15px "Trebuchet MS", "Segoe UI", sans-serif',
+    padding: "12px 16px 12px 12px",
+    font: '700 15px "Trebuchet MS", "Segoe UI", sans-serif',
     cursor: "pointer",
-    boxShadow: "0 6px 18px rgba(0,0,0,.18)",
+    boxShadow: "0 6px 18px rgba(23,50,77,.22)",
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: "58px",
   });
 
   var panel = document.createElement("div");
   Object.assign(panel.style, {
     position: "fixed",
-    right: "20px",
-    bottom: "76px",
+    right: "12px",
+    bottom: "84px",
     width: "min(380px, calc(100vw - 24px))",
-    height: "min(560px, calc(100vh - 100px))",
+    height: "min(560px, calc(100vh - 110px))",
     zIndex: "2147483000",
     display: "none",
     borderRadius: "12px",
     overflow: "hidden",
-    boxShadow: "0 12px 40px rgba(0,0,0,.22)",
+    boxShadow: "0 12px 40px rgba(23,50,77,.28)",
     border: "1px solid #cfe8f5",
     background: "#fff",
   });
@@ -66,6 +72,10 @@
   var frame = document.createElement("iframe");
   frame.title = LABEL;
   frame.setAttribute("title", LABEL);
+  frame.setAttribute(
+    "sandbox",
+    "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation allow-forms allow-same-origin",
+  );
   frame.src = origin + "/embed";
   Object.assign(frame.style, {
     width: "100%",
@@ -74,14 +84,44 @@
   });
   panel.appendChild(frame);
 
-  btn.addEventListener("click", function () {
-    open = !open;
+  function setOpen(next) {
+    open = next;
     panel.style.display = open ? "block" : "none";
     btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      try {
+        frame.contentWindow &&
+          frame.contentWindow.postMessage({ type: "cadence-focus" }, "*");
+        setTimeout(function () {
+          try {
+            var doc = frame.contentDocument;
+            if (doc) {
+              var input = doc.getElementById("msg");
+              if (input) input.focus();
+            }
+          } catch (e) {
+            /* cross-origin focus best-effort */
+          }
+        }, 50);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  }
+
+  btn.addEventListener("click", function () {
+    setOpen(!open);
   });
   btn.setAttribute("aria-expanded", "false");
   btn.setAttribute("aria-controls", "persic-cadence-panel");
   panel.id = "persic-cadence-panel";
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && open) {
+      setOpen(false);
+      btn.focus();
+    }
+  });
 
   document.body.appendChild(panel);
   document.body.appendChild(btn);
