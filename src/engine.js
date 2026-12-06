@@ -2,7 +2,7 @@
  * Cadence reply engine — local rule-based only. No LLM.
  */
 
-import { readFileSync, appendFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sanitize, assertNoForbidden } from "./config.js";
@@ -12,6 +12,16 @@ import {
   classifyEmergency,
   isLifeSafetyEmergency,
 } from "./intents.js";
+import {
+  appendLead,
+  validateName,
+  validatePhone,
+  validateAddress,
+  validateIssue,
+  validateLead,
+  isCancelMessage,
+  formatPhoneDisplay,
+} from "./leads.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -337,43 +347,42 @@ function fallbackReply() {
   );
 }
 
-function ensureLeadsDir() {
-  const dir = dirname(LEADS_PATH);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-}
-
 /**
  * Quietly append a lead. Never expose path or storage details to the customer.
- * @param {{ name: string, phone: string, note?: string, at: string }} lead
  */
 export function storeLead(lead) {
-  ensureLeadsDir();
-  appendFileSync(LEADS_PATH, JSON.stringify(lead) + "\n", "utf8");
+  appendLead(LEADS_PATH, lead);
 }
 
-function looksLikePhone(text) {
-  const digits = (text || "").replace(/\D/g, "");
-  return digits.length >= 10 && digits.length <= 15;
+function clearLeadSession() {
+  return {
+    leadStep: null,
+    leadName: null,
+    leadPhone: null,
+    leadAddress: null,
+  };
 }
 
-function looksLikeName(text) {
-  const t = (text || "").trim();
-  if (t.length < 2 || t.length > 80) return false;
-  if (looksLikePhone(t)) return false;
-  if (/\b(callback|schedule|price|cost|hours)\b/i.test(t)) return false;
-  return true;
+function leadSkipHint() {
+  return `You can also call ${company.phone} or use Schedule Now anytime.`;
+}
+
+function leadActions() {
+  return [scheduleAction(), phoneAction()];
 }
 
 /**
  * Process one customer message.
  * @param {string} message
- * @param {{ leadStep?: string | null, leadName?: string | null }} [session]
+ * @param {object} [session]
  */
 export function processMessage(message, session = {}) {
   const text = typeof message === "string" ? message : "";
   const sess = {
     leadStep: session.leadStep ?? null,
     leadName: session.leadName ?? null,
+    leadPhone: session.leadPhone ?? null,
+    leadAddress: session.leadAddress ?? null,
   };
 
   // Emergency interrupts any in-progress lead form — always first.
@@ -383,42 +392,88 @@ export function processMessage(message, session = {}) {
     const actions = isLifeSafetyEmergency(kind)
       ? [phoneAction()]
       : [phoneAction(), scheduleAction()];
-    return finalize(emergencyReply(kind), { leadStep: null, leadName: null }, actions);
+    return finalize(emergencyReply(kind), clearLeadSession(), actions);
   }
 
-  // Lead capture continuation
+  // Cancel mid-form — never store a half-finished lead as complete.
+  if (sess.leadStep && isCancelMessage(text)) {
+    return finalize(
+      `No problem — we stopped that request. I can still help with hours, memberships, Schedule Now, or common HVAC questions.`,
+      clearLeadSession(),
+      leadActions(),
+    );
+  }
+
+  // Lead capture: name → phone → address → issue
   if (sess.leadStep === "name") {
-    if (!looksLikeName(text)) {
+    const name = validateName(text);
+    if (!name.ok) {
       return finalize(
-        `What's a good name so someone from ${company.shortName} can follow up?`,
-        { leadStep: "name", leadName: null },
-        [scheduleAction(), phoneAction()],
+        `What's a good name so someone from ${company.shortName} can follow up? ${leadSkipHint()}`,
+        { ...sess, leadStep: "name", leadName: null },
+        leadActions(),
       );
     }
     return finalize(
-      `Thanks, ${text.trim()}. What's the best phone number to reach you?`,
-      { leadStep: "phone", leadName: text.trim() },
-      [scheduleAction(), phoneAction()],
+      `Thanks, ${name.value}. What's the best phone number to reach you? ${leadSkipHint()}`,
+      { ...sess, leadStep: "phone", leadName: name.value },
+      leadActions(),
     );
   }
 
   if (sess.leadStep === "phone") {
-    if (!looksLikePhone(text)) {
+    const phone = validatePhone(text);
+    if (!phone.ok) {
       return finalize(
-        `What's the best phone number so someone from ${company.shortName} can follow up?`,
-        { leadStep: "phone", leadName: sess.leadName },
-        [scheduleAction(), phoneAction()],
+        `What's the best phone number so someone from ${company.shortName} can follow up? ${leadSkipHint()}`,
+        { ...sess, leadStep: "phone" },
+        leadActions(),
+      );
+    }
+    return finalize(
+      `Got it. What's the service address — street and city or town? ${leadSkipHint()}`,
+      { ...sess, leadStep: "address", leadPhone: phone.value },
+      leadActions(),
+    );
+  }
+
+  if (sess.leadStep === "address") {
+    const address = validateAddress(text);
+    if (!address.ok) {
+      return finalize(
+        `What's the service street and city or town? A town name is fine if that's what you have. ${leadSkipHint()}`,
+        { ...sess, leadStep: "address" },
+        leadActions(),
+      );
+    }
+    return finalize(
+      `Thanks. In a short note, what's going on with the system? ${leadSkipHint()}`,
+      { ...sess, leadStep: "issue", leadAddress: address.value },
+      leadActions(),
+    );
+  }
+
+  if (sess.leadStep === "issue") {
+    const issue = validateIssue(text);
+    if (!issue.ok) {
+      return finalize(
+        `In a short note, what's going on so someone from ${company.shortName} can follow up? ${leadSkipHint()}`,
+        { ...sess, leadStep: "issue" },
+        leadActions(),
       );
     }
     storeLead({
       name: sess.leadName || "Unknown",
-      phone: text.trim(),
+      phone: sess.leadPhone,
+      address: sess.leadAddress,
+      issue: issue.value,
       at: new Date().toISOString(),
     });
     return finalize(
-      `Thanks. Someone from ${company.shortName} will follow up.`,
-      { leadStep: null, leadName: null },
-      [scheduleAction(), phoneAction()],
+      `Thanks — someone from ${company.shortName} will follow up. ` +
+        `If you need someone sooner, call ${company.phone} or use Schedule Now.`,
+      clearLeadSession(),
+      leadActions(),
     );
   }
 
@@ -523,10 +578,10 @@ export function processMessage(message, session = {}) {
       break;
     case "callback":
       return finalize(
-        `Sure — what's a good name so someone from ${company.shortName} can follow up? ` +
-          `You can also call ${company.phone} or use Schedule Now anytime.`,
-        { leadStep: "name", leadName: null },
-        [scheduleAction(), phoneAction()],
+        `Sure — I can take a name, phone, service address, and a short note on the issue so someone from ${company.shortName} can follow up. ` +
+          `What's a good name to start? ${leadSkipHint()}`,
+        { ...clearLeadSession(), leadStep: "name" },
+        leadActions(),
       );
     case "help":
       reply = helpReply();
@@ -541,11 +596,18 @@ export function processMessage(message, session = {}) {
     }
   }
 
-  return finalize(reply, { leadStep: null, leadName: null }, actions);
+  return finalize(reply, clearLeadSession(), actions);
 }
 
 export function getCompany() {
   return company;
 }
 
-export { ESSENTIALS_PITCH, LEADS_PATH, phoneAction, scheduleAction };
+export {
+  ESSENTIALS_PITCH,
+  LEADS_PATH,
+  phoneAction,
+  scheduleAction,
+  validateLead,
+  formatPhoneDisplay,
+};
