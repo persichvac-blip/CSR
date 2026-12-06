@@ -9,7 +9,7 @@
       "https://persichvac.com/memberships"
     ],
     "liveBodiesAvailable": true,
-    "note": "Refreshed 2026-12-06 from live hash-route FAQ bodies (embedded FAQPage JSON-LD plus rendered article pages), the fall furnace prep tip, and the public services page. All eight current FAQ titles were verified with bodies. The live filter-change article body ends abruptly after “all affect how often.” — Cadence’s answer uses only that published sentence plus matching guidance from the fall furnace prep tip (1–3 months; pets/dust often need more). Site MERV guidance is MERV 8 / MERV 5–8 (avoid MERV 13+ unless the furnace is built for it), which is stricter than a mid-range “8 to 11” tip — chat follows the live FAQ. Freon/repair articles on the site discuss repair-vs-replace in relative terms with no dollar amounts; no repair, diagnostic, or install prices were copied. Gas/CO lines in FAQ answers follow the hard safety rule (leave, call 911 or the gas company from outside, then (605) 531-0945), not a soft “call us” only. Contact/membership pages matched AGENTS.md for address, phone, Mon–Fri 8–5 / weekend closed, and Essentials/Comfort/Elite fees; contact formats the city as “Madison, SD” (comma) while AGENTS.md uses “Madison SD” — kept AGENTS.md. No review counts were added."
+    "note": "Refreshed 2026-12-06 from live hash-route FAQ bodies (embedded FAQPage JSON-LD plus rendered article pages), the fall furnace prep tip, and the public services page. All eight current FAQ titles were verified with bodies. The live filter-change article body ends abruptly after “all affect how often.” — Cadence’s answer uses only that published sentence plus matching guidance from the fall furnace prep tip (1–3 months; pets/dust often need more). Kevin decided Cadence’s MERV answer is mid-range (often about MERV 8 to 11), not the highest MERV you can buy — intentionally overriding the live site’s MERV 5–8 / MERV 8 wording while keeping the rest of that article’s live guidance (filter protects equipment; high MERV can restrict airflow; size match; IAQ add-ons). Freon/repair articles on the site discuss repair-vs-replace in relative terms with no dollar amounts; no repair, diagnostic, or install prices were copied. Gas/CO lines in FAQ answers follow the hard safety rule (leave, call 911 or the gas company from outside, then (605) 531-0945), not a soft “call us” only. Contact/membership pages matched AGENTS.md for address, phone, Mon–Fri 8–5 / weekend closed, and Essentials/Comfort/Elite fees; contact formats the city as “Madison, SD” (comma) while AGENTS.md uses “Madison SD” — kept AGENTS.md. No review counts were added."
   },
   "categories": [
     {
@@ -57,9 +57,13 @@
             "high merv",
             "air filter rating",
             "what merv",
-            "filter merv"
+            "filter merv",
+            "merv 11",
+            "merv 8 to 11",
+            "mid-range merv",
+            "highest merv"
           ],
-          "answer": "For most standard furnaces, use a MERV 8 filter. Stick to MERV 5–8. Avoid MERV 13 and higher unless your furnace is specifically designed for them — those can restrict airflow and make the blower work harder. Your furnace filter’s main job is keeping dust and debris out of the equipment, not purifying the whole house. If clean air is a priority, ask about add-ons like UV lights, air purifiers, or whole-home filtration. Always match the exact filter size for your unit."
+          "answer": "For most homes, a mid-range MERV filter — often about MERV 8 to 11 — is a solid everyday choice. Higher isn’t always better: don’t buy the highest MERV you can find unless your furnace is set up for it, because very high MERV filters can restrict airflow and make the blower work harder. Your furnace filter’s main job is keeping dust and debris out of the equipment, not purifying the whole house. If clean air is a priority, ask about add-ons like UV lights, air purifiers, or whole-home filtration. Always match the exact filter size for your unit."
         }
       ]
     },
