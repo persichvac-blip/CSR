@@ -318,16 +318,100 @@ describe("callback / lead capture", () => {
     expect(a.reply).toMatch(/Persic Heating & Air/);
     expect(a.reply.toLowerCase()).not.toMatch(/\b(lead|inbox|ticket|file)\b/);
 
-    const b = reply("Alex Testperson", a.session);
+    const b = reply("Jane Test", a.session);
     expect(b.session.leadStep).toBe("phone");
     expect(b.reply.toLowerCase()).not.toMatch(/\b(lead|inbox|ticket|file)\b/);
 
-    const c = reply("555-010-9999", b.session);
-    expect(c.session.leadStep).toBeNull();
-    expect(c.reply).toMatch(/Someone from Persic Heating & Air will follow up/);
-    expect(c.reply.toLowerCase()).not.toMatch(/\b(lead|inbox|ticket|file|jsonl|crm)\b/);
+    const c = reply("605-555-0199", b.session);
+    expect(c.session.leadStep).toBe("address");
+
+    const d = reply("123 Example St, Madison SD", c.session);
+    expect(d.session.leadStep).toBe("issue");
+
+    const e = reply("Furnace blowing cold air", d.session);
+    expect(e.session.leadStep).toBeNull();
+    expect(e.reply).toMatch(
+      /Thanks — someone from Persic Heating & Air will follow up/,
+    );
+    expect(e.reply.toLowerCase()).toMatch(/schedule now|605/);
+    expect(e.reply.toLowerCase()).not.toMatch(
+      /\b(lead|inbox|ticket|file|jsonl|crm|email|queue|handoff|bot)\b/,
+    );
     // File may exist after store; never print its contents.
     expect(typeof LEADS_PATH).toBe("string");
+  });
+
+  test("cancel mid-form ends politely without completing a lead", () => {
+    const a = reply("Please call me back");
+    const b = reply("Jane Test", a.session);
+    const c = reply("cancel", b.session);
+    expect(c.session.leadStep).toBeNull();
+    expect(c.reply.toLowerCase()).toMatch(/stopped|no problem/);
+    expect(c.reply.toLowerCase()).not.toMatch(/will follow up/);
+  });
+
+  test("emergency aborts lead form without asking for a name", () => {
+    const a = reply("I need a callback");
+    expect(a.session.leadStep).toBe("name");
+    const b = reply("I smell gas", a.session);
+    expect(b.session.leadStep).toBeNull();
+    expect(b.reply.toLowerCase()).toMatch(/leave/);
+    expect(b.reply.toLowerCase()).not.toMatch(/what(?:'s| is) a good name/);
+    expect(b.actions.some((x) => x.type === "schedule")).toBe(false);
+  });
+});
+
+describe("validateLead /api helpers", () => {
+  test("validateLead accepts fake complete payload and rejects empties", async () => {
+    const { validateLead } = await import("../src/leads.js");
+    const ok = validateLead({
+      name: "Jane Test",
+      phone: "605-555-0199",
+      address: "123 Example St, Madison SD",
+      issue: "No heat this morning",
+    });
+    expect(ok.ok).toBe(true);
+    expect(ok.lead.phone).toBe("6055550199");
+
+    expect(validateLead({}).ok).toBe(false);
+    expect(validateLead({ name: "J", phone: "555", address: "", issue: "x" }).fields).toEqual(
+      expect.arrayContaining(["name", "phone", "address", "issue"]),
+    );
+  });
+
+  test("POST /api/lead validation and no public GET list", async () => {
+    const { createHandler } = await import("../src/app.js");
+    const handler = createHandler();
+    const bad = await handler(
+      new Request("http://127.0.0.1/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect(bad.status).toBe(400);
+    const badJson = await bad.json();
+    expect(badJson.fields).toBeDefined();
+    expect(JSON.stringify(badJson).toLowerCase()).not.toMatch(/stack|leads\.jsonl|\/workspace/);
+
+    const good = await handler(
+      new Request("http://127.0.0.1/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Jane Test",
+          phone: "1 (605) 555-0199",
+          address: "Madison SD",
+          issue: "AC not cooling",
+        }),
+      }),
+    );
+    expect(good.status).toBe(200);
+    const goodJson = await good.json();
+    expect(goodJson.reply).toMatch(/someone from Persic Heating & Air will follow up/i);
+
+    const list = await handler(new Request("http://127.0.0.1/api/lead"));
+    expect(list.status).toBe(404);
   });
 });
 

@@ -5,8 +5,9 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { processMessage, getCompany } from "./engine.js";
+import { processMessage, getCompany, validateLead, storeLead } from "./engine.js";
 import { HOST, PORT } from "./config.js";
+import { MAX_JSON_BYTES } from "./leads.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -160,6 +161,15 @@ function embedPage() {
   return chatPage({ embed: true });
 }
 
+function emptyLeadSession() {
+  return {
+    leadStep: null,
+    leadName: null,
+    leadPhone: null,
+    leadAddress: null,
+  };
+}
+
 async function handleChat(req) {
   let body = {};
   try {
@@ -168,17 +178,48 @@ async function handleChat(req) {
     body = {};
   }
   const id = sessionKey(req, body);
-  const prev = sessions.get(id) || { leadStep: null, leadName: null };
+  const prev = sessions.get(id) || emptyLeadSession();
   const message = body.message ?? "";
   const result = processMessage(message, prev);
   sessions.set(id, {
     leadStep: result.session.leadStep ?? null,
     leadName: result.session.leadName ?? null,
+    leadPhone: result.session.leadPhone ?? null,
+    leadAddress: result.session.leadAddress ?? null,
   });
   return Response.json({
     reply: result.reply,
     sessionId: id,
     actions: result.actions || [],
+  });
+}
+
+async function handleLead(req) {
+  const raw = await req.text();
+  if (!raw || !raw.trim()) {
+    return Response.json({ ok: false, fields: ["body"] }, { status: 400 });
+  }
+  if (raw.length > MAX_JSON_BYTES) {
+    return Response.json({ ok: false, fields: ["body"] }, { status: 400 });
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return Response.json({ ok: false, fields: ["body"] }, { status: 400 });
+  }
+  const result = validateLead(body);
+  if (!result.ok) {
+    return Response.json(
+      { ok: false, fields: result.fields },
+      { status: result.status || 400 },
+    );
+  }
+  storeLead(result.lead);
+  return Response.json({
+    ok: true,
+    reply:
+      "Thanks — someone from Persic Heating & Air will follow up. If you need someone sooner, call (605) 531-0945 or use Schedule Now.",
   });
 }
 
@@ -208,6 +249,12 @@ export function createHandler() {
     }
     if (req.method === "POST" && path === "/api/chat") {
       return handleChat(req);
+    }
+    if (req.method === "POST" && path === "/api/lead") {
+      return handleLead(req);
+    }
+    if (req.method === "GET" && path === "/api/lead") {
+      return new Response("Not found", { status: 404 });
     }
     if (req.method === "GET" && path === "/widget.js") {
       const file = staticFile("/widget.js");
