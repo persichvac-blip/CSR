@@ -32,7 +32,6 @@ function allFaqArticles() {
 
 /**
  * Match a customer message to a public FAQ article by keyword hits.
- * Returns the article answer or null.
  * @param {string} message
  */
 export function matchFaqArticle(message) {
@@ -49,7 +48,6 @@ export function matchFaqArticle(message) {
       const needle = String(kw || "").toLowerCase().trim();
       if (!needle) continue;
       if (text.includes(needle)) {
-        // Longer phrases are stronger signals than single tokens.
         score += Math.max(1, needle.split(/\s+/).length);
       }
     }
@@ -59,13 +57,49 @@ export function matchFaqArticle(message) {
     }
   }
 
-  // Require at least one real keyword hit.
   return bestScore > 0 ? best : null;
 }
 
-function finalize(reply, sessionPatch = {}) {
+const SIMPLE_FAQ_TO_ARTICLE = {
+  filterChange: "filter-change-frequency",
+  merv: "merv-rating",
+  ductCleaning: "duct-cleaning-frequency",
+  refrigerant: "freon-refrigerant",
+  winterPrep: "fall-furnace-prep",
+};
+
+function faqArticleById(id) {
+  return allFaqArticles().find((a) => a.id === id) || null;
+}
+
+
+function phoneAction() {
+  return {
+    type: "phone",
+    label: `Call ${company.phone}`,
+    href: company.phoneTel || `tel:${company.phone.replace(/\D/g, "")}`,
+  };
+}
+
+function scheduleAction() {
+  return {
+    type: "schedule",
+    label: "Schedule Now",
+    href: company.scheduleNowUrl,
+  };
+}
+
+function membershipsAction() {
+  return {
+    type: "link",
+    label: "Memberships",
+    href: company.membershipsUrl,
+  };
+}
+
+function finalize(reply, sessionPatch = {}, actions = []) {
   const text = assertNoForbidden(sanitize(reply));
-  return { reply: text, session: sessionPatch };
+  return { reply: text, session: sessionPatch, actions };
 }
 
 function greeting() {
@@ -86,24 +120,40 @@ function emergencyReply() {
 
 function hoursReply() {
   return (
-    `We're open ${company.hours.weekdays}. ${company.hours.weekend}. ` +
-    `All times are ${company.hours.timezone}.`
+    `We're ${company.businessName}. Open ${company.hours.weekdays}. ${company.hours.weekend}. ` +
+    `All times are ${company.hours.timezone}. ` +
+    `You can call ${company.phone} or use Schedule Now if you want to pick a time.`
   );
 }
 
 function locationReply() {
-  return `We're at ${company.address}.`;
+  return (
+    `We're ${company.businessName} at ${company.address}. ` +
+    `Call ${company.phone} or use Schedule Now when you're ready.`
+  );
 }
 
 function phoneReply() {
-  return `You can reach us at ${company.phone}.`;
+  return (
+    `You can reach ${company.businessName} at ${company.phone}. ` +
+    `Schedule Now is there too if you'd rather pick a time online.`
+  );
 }
 
-function serviceAreaReply() {
+function serviceAreaReply(message) {
   const towns = company.serviceArea.towns.join(", ");
+  const named =
+    /\b(crooks|renner|tea|egan|harrisburg|sioux\s+falls|colman|colton|lake\s+madison|ramona|chester|madison|hartford|brookings|flandreau|wentworth|dell\s+rapids|[A-Za-z]+)\b/i.exec(
+      message || "",
+    );
+  const townHint = named ? named[0] : null;
+  let lead = `We serve ${company.serviceArea.summary}: ${towns}.`;
+  if (townHint && !/serve|cover|area|where/i.test(townHint)) {
+    lead = `Thanks for asking about ${townHint}. ${lead}`;
+  }
   return (
-    `We serve ${company.serviceArea.summary}: ${towns}. ` +
-    `Tell me what you need and we can use Schedule Now or set up a callback.`
+    `${lead} ` +
+    `Tell me what you need and we can use Schedule Now or set up a callback — Kevin decides the rest.`
   );
 }
 
@@ -111,11 +161,18 @@ function membershipsReply(message) {
   const text = message || "";
   const wantsEssentialsDetail =
     /\bessentials\b/i.test(text) &&
-    /\b(include|includes|what(?:'s| is)|cover|get|perk)/i.test(text);
+    /\b(include|includes|what(?:'s| is)|cover|get|perk|benefit)/i.test(text);
 
   if (wantsEssentialsDetail || /\bwhat\s+does\s+essentials\b/i.test(text)) {
-    return ESSENTIALS_PITCH;
+    return { text: ESSENTIALS_PITCH, extras: [membershipsAction(), scheduleAction()] };
   }
+
+  const wantsOtherPerks =
+    /\b(comfort|elite)\b/i.test(text) &&
+    /\b(include|includes|perk|benefit|what(?:'s| is)|cover|get|waive|emergency|after[-\s]?hours)\b/i.test(
+      text,
+    ) &&
+    !/\bessentials\b/i.test(text);
 
   const m = company.memberships;
   let intro = "";
@@ -124,17 +181,32 @@ function membershipsReply(message) {
       text,
     )
   ) {
-    intro =
-      "Those older plan names map to our current memberships. ";
+    intro = "Those older plan names map to our current memberships. ";
   }
 
-  return (
-    intro +
-    `Our memberships are Essentials ($${m.Essentials.monthly}/mo or $${m.Essentials.yearly}/yr), ` +
-    `Comfort ($${m.Comfort.monthly}/mo or $${m.Comfort.yearly}/yr), ` +
-    `and Elite ($${m.Elite.monthly}/mo or $${m.Elite.yearly}/yr). ` +
-    `Ask about Essentials if you want what that plan includes.`
-  );
+  if (wantsOtherPerks) {
+    return {
+      text:
+        intro +
+        `For Comfort and Elite details beyond the published prices, see ${company.membershipsUrl} ` +
+        `or leave a callback and someone from ${company.shortName} can walk you through it. ` +
+        `Published prices: Essentials ($${m.Essentials.monthly}/mo or $${m.Essentials.yearly}/yr), ` +
+        `Comfort ($${m.Comfort.monthly}/mo or $${m.Comfort.yearly}/yr), ` +
+        `Elite ($${m.Elite.monthly}/mo or $${m.Elite.yearly}/yr).`,
+      extras: [membershipsAction(), scheduleAction(), phoneAction()],
+    };
+  }
+
+  return {
+    text:
+      intro +
+      `Our memberships are Essentials ($${m.Essentials.monthly}/mo or $${m.Essentials.yearly}/yr), ` +
+      `Comfort ($${m.Comfort.monthly}/mo or $${m.Comfort.yearly}/yr), ` +
+      `and Elite ($${m.Elite.monthly}/mo or $${m.Elite.yearly}/yr). ` +
+      `Details: ${company.membershipsUrl}. Ask about Essentials if you want what that plan includes, ` +
+      `or use Schedule Now when you're ready.`,
+    extras: [membershipsAction(), scheduleAction()],
+  };
 }
 
 function installReply() {
@@ -149,15 +221,54 @@ function installReply() {
 function pricingReply() {
   return (
     `Every job is different, so I don't quote repair, diagnostic, or install amounts here. ` +
-    `You can pick a time with Schedule Now (${company.scheduleNowUrl}) or leave a callback and someone from ${company.shortName} will follow up.`
+    `You can pick a time with Schedule Now (${company.scheduleNowUrl}) or leave a callback and someone from ${company.shortName} will follow up. ` +
+    `Or call ${company.phone}.`
   );
 }
 
 function schedulingReply() {
   return (
-    `Use Schedule Now to pick a time that works for you: ${company.scheduleNowUrl}. ` +
-    `I can't hold or confirm an appointment time in this chat.`
+    `Schedule Now shows the open times; I can't hold a specific time from chat. ` +
+    `Use Schedule Now here: ${company.scheduleNowUrl}.`
   );
+}
+
+function serviceVisitReply(kind) {
+  if (kind === "no_heat_urgent") {
+    return (
+      `If the heat is out in freezing weather, call ${company.phone} right away. ` +
+      `Don't try to warm the house with an oven, grill, or generator indoors — that's dangerous. ` +
+      `Schedule Now is a backup if you can wait for an open slot: ${company.scheduleNowUrl}. ` +
+      `I can't hold a specific time from chat.`
+    );
+  }
+  if (kind === "no_ac_urgent") {
+    return (
+      `If the AC is out in extreme heat, call ${company.phone} right away — especially if someone vulnerable is in the home. ` +
+      `Schedule Now is a backup for open times: ${company.scheduleNowUrl}. ` +
+      `I can't hold a specific time from chat.`
+    );
+  }
+  if (kind === "no_heat") {
+    return (
+      `Sorry the heat isn't cooperating. Use Schedule Now to pick a time (${company.scheduleNowUrl}), ` +
+      `or call ${company.phone}. I can't hold a specific time from chat.`
+    );
+  }
+  return (
+    `Sorry the AC isn't cooling right. Use Schedule Now to pick a time (${company.scheduleNowUrl}), ` +
+    `or call ${company.phone}. I can't hold a specific time from chat.`
+  );
+}
+
+function faqReply(key) {
+  const articleId = SIMPLE_FAQ_TO_ARTICLE[key];
+  if (articleId) {
+    const article = faqArticleById(articleId);
+    if (article?.answer) return article.answer;
+  }
+  const faq = company.simpleFaq || {};
+  return faq[key] || fallbackReply();
 }
 
 function reviewsReply(message) {
@@ -229,7 +340,9 @@ export function processMessage(message, session = {}) {
 
   // Emergency interrupts any in-progress lead form.
   if (isEmergencyMessage(text)) {
-    return finalize(emergencyReply(), { leadStep: null, leadName: null });
+    return finalize(emergencyReply(), { leadStep: null, leadName: null }, [
+      phoneAction(),
+    ]);
   }
 
   // Lead capture continuation
@@ -238,11 +351,13 @@ export function processMessage(message, session = {}) {
       return finalize(
         `What's a good name so someone from ${company.shortName} can follow up?`,
         { leadStep: "name", leadName: null },
+        [scheduleAction(), phoneAction()],
       );
     }
     return finalize(
       `Thanks, ${text.trim()}. What's the best phone number to reach you?`,
       { leadStep: "phone", leadName: text.trim() },
+      [scheduleAction(), phoneAction()],
     );
   }
 
@@ -251,6 +366,7 @@ export function processMessage(message, session = {}) {
       return finalize(
         `What's the best phone number so someone from ${company.shortName} can follow up?`,
         { leadStep: "phone", leadName: sess.leadName },
+        [scheduleAction(), phoneAction()],
       );
     }
     storeLead({
@@ -261,67 +377,124 @@ export function processMessage(message, session = {}) {
     return finalize(
       `Thanks. Someone from ${company.shortName} will follow up.`,
       { leadStep: null, leadName: null },
+      [scheduleAction(), phoneAction()],
     );
   }
 
   const intent = detectIntent(text, sess);
   let reply;
+  let actions = [];
 
   switch (intent) {
     case "greeting":
       reply = greeting();
+      actions = [scheduleAction(), phoneAction()];
       break;
     case "emergency":
       reply = emergencyReply();
+      actions = [phoneAction()];
       break;
     case "hours":
       reply = hoursReply();
+      actions = [scheduleAction(), phoneAction()];
       break;
     case "location":
       reply = locationReply();
+      actions = [scheduleAction(), phoneAction()];
       break;
     case "phone":
       reply = phoneReply();
+      actions = [phoneAction(), scheduleAction()];
       break;
     case "service_area":
-      reply = serviceAreaReply();
+      reply = serviceAreaReply(text);
+      actions = [scheduleAction(), phoneAction()];
       break;
-    case "memberships":
-      reply = membershipsReply(text);
+    case "memberships": {
+      const m = membershipsReply(text);
+      reply = m.text;
+      actions = m.extras;
       break;
+    }
     case "install":
       reply = installReply();
+      actions = [scheduleAction(), phoneAction()];
       break;
     case "pricing":
       reply = pricingReply();
+      actions = [scheduleAction(), phoneAction()];
       break;
     case "scheduling":
       reply = schedulingReply();
+      actions = [scheduleAction()];
+      break;
+    case "no_heat":
+    case "no_ac":
+    case "no_heat_urgent":
+    case "no_ac_urgent": {
+      const tip = matchFaqArticle(text);
+      if (
+        tip &&
+        (intent === "no_heat" || intent === "no_ac") &&
+        /^(why|how|is my|what)\b/i.test(text.trim())
+      ) {
+        reply = tip.answer;
+        actions = [scheduleAction(), phoneAction()];
+        break;
+      }
+      reply = serviceVisitReply(intent);
+      actions =
+        intent === "no_heat_urgent" || intent === "no_ac_urgent"
+          ? [phoneAction(), scheduleAction()]
+          : [scheduleAction(), phoneAction()];
+      break;
+    }
+    case "faq_filter":
+      reply = faqReply("filterChange");
+      break;
+    case "faq_merv":
+      reply = faqReply("merv");
+      break;
+    case "faq_duct":
+      reply = faqReply("ductCleaning");
+      actions = [scheduleAction()];
+      break;
+    case "faq_refrigerant":
+      reply = faqReply("refrigerant");
+      actions = [scheduleAction(), phoneAction()];
+      break;
+    case "faq_winter":
+      reply = faqReply("winterPrep");
+      actions = [scheduleAction()];
       break;
     case "reviews":
       reply = reviewsReply(text);
       break;
     case "callback":
       return finalize(
-        `Sure — what's a good name so someone from ${company.shortName} can follow up?`,
+        `Sure — what's a good name so someone from ${company.shortName} can follow up? ` +
+          `You can also call ${company.phone} or use Schedule Now anytime.`,
         { leadStep: "name", leadName: null },
+        [scheduleAction(), phoneAction()],
       );
     case "help":
       reply = helpReply();
+      actions = [scheduleAction(), phoneAction()];
       break;
     case "fallback":
     default: {
       const faqHit = matchFaqArticle(text);
       reply = faqHit ? faqHit.answer : fallbackReply();
+      actions = [scheduleAction(), phoneAction()];
       break;
     }
   }
 
-  return finalize(reply, { leadStep: null, leadName: null });
+  return finalize(reply, { leadStep: null, leadName: null }, actions);
 }
 
 export function getCompany() {
   return company;
 }
 
-export { ESSENTIALS_PITCH, LEADS_PATH };
+export { ESSENTIALS_PITCH, LEADS_PATH, phoneAction, scheduleAction };
