@@ -11,11 +11,57 @@ import { detectIntent, isEmergencyMessage } from "./intents.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
 const COMPANY_PATH = join(ROOT, "knowledge", "company.json");
+const FAQ_PATH = join(ROOT, "knowledge", "faq.json");
 const LEADS_PATH = join(ROOT, "data", "leads.jsonl");
 
 const company = JSON.parse(readFileSync(COMPANY_PATH, "utf8"));
+const faqData = JSON.parse(readFileSync(FAQ_PATH, "utf8"));
 
 const ESSENTIALS_PITCH = company.essentialsPitch;
+
+function allFaqArticles() {
+  const categories = Array.isArray(faqData?.categories) ? faqData.categories : [];
+  const articles = [];
+  for (const cat of categories) {
+    for (const article of cat.articles || []) {
+      if (article?.id && article?.answer) articles.push(article);
+    }
+  }
+  return articles;
+}
+
+/**
+ * Match a customer message to a public FAQ article by keyword hits.
+ * Returns the article answer or null.
+ * @param {string} message
+ */
+export function matchFaqArticle(message) {
+  const text = (message || "").toLowerCase();
+  if (!text.trim()) return null;
+
+  let best = null;
+  let bestScore = 0;
+
+  for (const article of allFaqArticles()) {
+    const keywords = Array.isArray(article.keywords) ? article.keywords : [];
+    let score = 0;
+    for (const kw of keywords) {
+      const needle = String(kw || "").toLowerCase().trim();
+      if (!needle) continue;
+      if (text.includes(needle)) {
+        // Longer phrases are stronger signals than single tokens.
+        score += Math.max(1, needle.split(/\s+/).length);
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = article;
+    }
+  }
+
+  // Require at least one real keyword hit.
+  return bestScore > 0 ? best : null;
+}
 
 function finalize(reply, sessionPatch = {}) {
   const text = assertNoForbidden(sanitize(reply));
@@ -264,9 +310,11 @@ export function processMessage(message, session = {}) {
       reply = helpReply();
       break;
     case "fallback":
-    default:
-      reply = fallbackReply();
+    default: {
+      const faqHit = matchFaqArticle(text);
+      reply = faqHit ? faqHit.answer : fallbackReply();
       break;
+    }
   }
 
   return finalize(reply, { leadStep: null, leadName: null });
