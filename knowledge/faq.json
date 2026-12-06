@@ -1,0 +1,37 @@
+[
+  {
+    "id": "hours",
+    "q": "What are your hours?",
+    "a": "We're open Monday–Friday, 8 AM–5 PM Central Time. Saturday and Sunday we're closed."
+  },
+  {
+    "id": "location",
+    "q": "Where are you located?",
+    "a": "We're at 1317 John Deere Cir, Madison SD."
+  },
+  {
+    "id": "phone",
+    "q": "What's your phone number?",
+    "a": "You can reach us at (605) 531-0945."
+  },
+  {
+    "id": "memberships",
+    "q": "What memberships do you offer?",
+    "a": "We offer Essentials ($16/mo or $176/yr), Comfort ($27/mo or $297/yr), and Elite ($38/mo or $418/yr)."
+  },
+  {
+    "id": "essentials",
+    "q": "What does Essentials include?",
+    "a": "Essentials members get 2 maintenance visits a year, priority scheduling, and 10% off repairs for $16/mo or $176/yr."
+  },
+  {
+    "id": "install",
+    "q": "What do I get with a new install?",
+    "a": "We offer a free replacement estimate and free first-year maintenance on new installs. A free 5-year labor warranty is included only on a full AC + furnace (or heat pump + furnace) install, on top of the manufacturer's parts warranty — not on AC-only or furnace-only jobs."
+  },
+  {
+    "id": "schedule",
+    "q": "How do I schedule?",
+    "a": "Use Schedule Now on our site to pick a time that works for you."
+  }
+]

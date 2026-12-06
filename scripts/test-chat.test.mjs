@@ -1,0 +1,293 @@
+/**
+ * Cadence hard-rule tests. Fake names/numbers only.
+ * Never read or print data/leads.jsonl contents.
+ */
+
+import { describe, expect, test, beforeEach } from "bun:test";
+import { unlinkSync, existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import {
+  processMessage,
+  getCompany,
+  ESSENTIALS_PITCH,
+  LEADS_PATH,
+} from "../src/engine.js";
+import {
+  FORBIDDEN_TERMS,
+  containsForbidden,
+  sanitize,
+  assertNoForbidden,
+} from "../src/config.js";
+import { detectIntent, isEmergencyMessage } from "../src/intents.js";
+
+const company = getCompany();
+
+function reply(message, session = {}) {
+  return processMessage(message, session);
+}
+
+function wipeLeadsFileQuietly() {
+  // Tests may create the file; remove it without reading contents.
+  try {
+    if (existsSync(LEADS_PATH)) unlinkSync(LEADS_PATH);
+  } catch {
+    /* ignore */
+  }
+}
+
+beforeEach(() => {
+  wipeLeadsFileQuietly();
+});
+
+describe("greeting", () => {
+  test("empty message introduces Cadence with Persic Heating & Air", () => {
+    const { reply: text } = reply("");
+    expect(text).toMatch(/Cadence/i);
+    expect(text).toMatch(/Persic Heating & Air/i);
+    expect(text).toMatch(/\(605\) 531-0945/);
+  });
+
+  test("hi greeting introduces Cadence", () => {
+    const { reply: text } = reply("Hi");
+    expect(text).toMatch(/Cadence/);
+    expect(text).toMatch(/Persic Heating & Air/);
+  });
+});
+
+describe("NAP and hours", () => {
+  test("location uses public Madison address only", () => {
+    const { reply: text } = reply("Where are you located?");
+    expect(text).toContain("1317 John Deere Cir, Madison SD");
+    expect(text.toLowerCase()).not.toContain("colman");
+    expect(text).not.toMatch(/box|po box|mailing/i);
+  });
+
+  test("phone is the public number only", () => {
+    const { reply: text } = reply("What's your phone number?");
+    expect(text).toContain("(605) 531-0945");
+    const phones = text.match(/\(\d{3}\) \d{3}-\d{4}/g) || [];
+    expect(phones.length).toBeGreaterThan(0);
+    expect(phones.every((p) => p === "(605) 531-0945")).toBe(true);
+  });
+
+  test("hours are Central Time", () => {
+    const { reply: text } = reply("What are your hours?");
+    expect(text).toMatch(/Monday/i);
+    expect(text).toMatch(/8 AM/i);
+    expect(text).toMatch(/5 PM/i);
+    expect(text).toMatch(/Central Time/);
+    expect(text).toMatch(/Saturday and Sunday closed/i);
+  });
+});
+
+describe("forbidden terms", () => {
+  test("config lists required forbidden terms", () => {
+    for (const term of [
+      "CRM",
+      "bot",
+      "handoff",
+      "queue",
+      "AI assistant",
+      "language model",
+    ]) {
+      expect(FORBIDDEN_TERMS.map((t) => t.toLowerCase())).toContain(
+        term.toLowerCase(),
+      );
+    }
+  });
+
+  test("sanitize and assertNoForbidden work", () => {
+    expect(containsForbidden("talk to our bot please")).toBe(true);
+    expect(sanitize("talk to our bot please").toLowerCase()).not.toMatch(
+      /\bbot\b/,
+    );
+    expect(() => assertNoForbidden("handoff to CRM")).toThrow();
+    expect(assertNoForbidden("We're open weekdays.")).toBe(
+      "We're open weekdays.",
+    );
+  });
+
+  test("no reply from common intents contains forbidden terms", () => {
+    const samples = [
+      "",
+      "Hi",
+      "hours?",
+      "address",
+      "phone",
+      "Do you serve Tea?",
+      "memberships",
+      "What does Essentials include?",
+      "Comfort Club pricing",
+      "How much for a repair?",
+      "Schedule an appointment for Tuesday at 2",
+      "What is your Google rating?",
+      "I need a callback",
+      "new furnace install warranty",
+      "leave a review?",
+      "asdfqwerty",
+      "I smell gas",
+      "CO alarm going off",
+    ];
+    for (const msg of samples) {
+      const { reply: text } = reply(msg);
+      expect(containsForbidden(text)).toBe(false);
+      for (const bad of [
+        "chatbot",
+        "language model",
+        "handoff",
+        "CRM",
+        "inbox",
+        "ticket",
+      ]) {
+        expect(new RegExp(`\\b${bad}\\b`, "i").test(text)).toBe(false);
+      }
+    }
+  });
+});
+
+describe("pricing hard rule", () => {
+  test("never quotes repair/diagnostic/install dollar amounts", () => {
+    for (const msg of [
+      "How much for an AC repair?",
+      "What's the diagnostic fee?",
+      "Price for a new furnace install?",
+      "Can I get a quote for $500?",
+    ]) {
+      const { reply: text } = reply(msg);
+      expect(text).not.toMatch(/\$\d/);
+      expect(text.toLowerCase()).toMatch(/schedule now|callback|follow up/);
+    }
+  });
+});
+
+describe("memberships", () => {
+  test("published fees use current names only", () => {
+    const { reply: text } = reply("What memberships do you offer?");
+    expect(text).toMatch(/Essentials \(\$16\/mo or \$176\/yr\)/);
+    expect(text).toMatch(/Comfort \(\$27\/mo or \$297\/yr\)/);
+    expect(text).toMatch(/Elite \(\$38\/mo or \$418\/yr\)/);
+    expect(text).not.toMatch(/Comfort Club|Priority Elite|Premium \$399|\$179|\$299/);
+  });
+
+  test("Essentials pitch is word for word", () => {
+    const { reply: text } = reply("What does Essentials include?");
+    expect(text).toBe(ESSENTIALS_PITCH);
+    expect(text).toBe(
+      "Essentials members get 2 maintenance visits a year, priority scheduling, and 10% off repairs for $16/mo or $176/yr.",
+    );
+  });
+
+  test("retired names are recognized then answered with current names", () => {
+    const { reply: text } = reply("Do you still have Comfort Club?");
+    expect(text).toMatch(/Essentials/);
+    expect(text).toMatch(/Comfort/);
+    expect(text).toMatch(/Elite/);
+    expect(text).not.toMatch(/Comfort Club/);
+    expect(text).not.toMatch(/Priority Elite/);
+  });
+});
+
+describe("emergency priority", () => {
+  test("detects gas, CO, fire/smoke, water near electrical", () => {
+    expect(isEmergencyMessage("I smell gas in the basement")).toBe(true);
+    expect(isEmergencyMessage("carbon monoxide alarm")).toBe(true);
+    expect(isEmergencyMessage("CO alarm going off")).toBe(true);
+    expect(isEmergencyMessage("there is smoke near the furnace")).toBe(true);
+    expect(isEmergencyMessage("water near electrical panel")).toBe(true);
+    expect(detectIntent("I smell gas")).toBe("emergency");
+  });
+
+  test("emergency reply is safety-first with public phone", () => {
+    const { reply: text } = reply("I smell gas");
+    expect(text.toLowerCase()).toMatch(/leave the house/);
+    expect(text.toLowerCase()).toMatch(/911|gas company/);
+    expect(text).toContain("(605) 531-0945");
+    expect(text.toLowerCase()).not.toMatch(/diagnos/);
+  });
+
+  test("emergency interrupts in-progress lead form", () => {
+    const first = reply("I need a callback");
+    expect(first.session.leadStep).toBe("name");
+    const second = reply("I smell gas", first.session);
+    expect(second.reply.toLowerCase()).toMatch(/leave the house/);
+    expect(second.session.leadStep).toBeNull();
+  });
+});
+
+describe("service area", () => {
+  test("lists lake-country coverage and never says outside", () => {
+    const { reply: text } = reply("Do you serve Dell Rapids?");
+    expect(text.toLowerCase()).not.toMatch(/outside|don't serve|do not serve|not in our (area|service)/);
+    expect(text).toMatch(/Schedule Now|callback/i);
+  });
+
+  test("unknown-sounding town still not refused", () => {
+    const { reply: text } = reply("Do you come to my town?");
+    expect(text.toLowerCase()).not.toMatch(/outside the service area/);
+  });
+});
+
+describe("scheduling", () => {
+  test("points to Schedule Now URL and never confirms a time", () => {
+    const { reply: text } = reply("Can you book me Tuesday at 2pm?");
+    expect(text).toContain(company.scheduleNowUrl);
+    expect(text.toLowerCase()).toMatch(/schedule now/);
+    expect(text.toLowerCase()).not.toMatch(/you're booked|confirmed for|see you tuesday|held/i);
+  });
+
+  test("scheduleNowUrl is clearly a placeholder", () => {
+    expect(company.scheduleNowUrl).toMatch(/PLACEHOLDER/i);
+  });
+});
+
+describe("reviews", () => {
+  test("no solicitation, links, or counts by default", () => {
+    const { reply: text } = reply("Can I leave a review?");
+    expect(text.toLowerCase()).not.toMatch(/please (leave|write) a review|google\.com|g\.page|reviews?\s*\d+/);
+    expect(text).not.toMatch(/\d+\s+reviews?/i);
+  });
+
+  test("5.0 rating only when asked", () => {
+    const asked = reply("What is your Google rating?");
+    expect(asked.reply).toMatch(/5\.0/);
+    const notAsked = reply("Hello");
+    expect(notAsked.reply).not.toMatch(/5\.0/);
+  });
+});
+
+describe("callback / lead capture", () => {
+  test("customer only hears that someone from Persic Heating & Air will follow up", () => {
+    const a = reply("Please call me back");
+    expect(a.session.leadStep).toBe("name");
+    expect(a.reply).toMatch(/Persic Heating & Air/);
+    expect(a.reply.toLowerCase()).not.toMatch(/\b(lead|inbox|ticket|file)\b/);
+
+    const b = reply("Alex Testperson", a.session);
+    expect(b.session.leadStep).toBe("phone");
+    expect(b.reply.toLowerCase()).not.toMatch(/\b(lead|inbox|ticket|file)\b/);
+
+    const c = reply("555-010-9999", b.session);
+    expect(c.session.leadStep).toBeNull();
+    expect(c.reply).toMatch(/Someone from Persic Heating & Air will follow up/);
+    expect(c.reply.toLowerCase()).not.toMatch(/\b(lead|inbox|ticket|file|jsonl|crm)\b/);
+    // File may exist after store; never print its contents.
+    expect(typeof LEADS_PATH).toBe("string");
+  });
+});
+
+describe("install facts", () => {
+  test("states allowed install facts without inventing prices", () => {
+    const { reply: text } = reply("What do I get with a new install?");
+    expect(text.toLowerCase()).toMatch(/free replacement estimate/);
+    expect(text.toLowerCase()).toMatch(/first-year maintenance|first year maintenance/);
+    expect(text.toLowerCase()).toMatch(/5-year labor warranty|5 year labor warranty/);
+    expect(text.toLowerCase()).toMatch(/not on ac-only|furnace-only/);
+    expect(text).not.toMatch(/\$\d/);
+  });
+});
+
+describe("displayName", () => {
+  test("company displayName is Cadence", () => {
+    expect(company.displayName).toBe("Cadence");
+  });
+});
