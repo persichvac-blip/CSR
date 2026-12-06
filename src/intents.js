@@ -1,22 +1,8 @@
 /**
  * Intent matching for Cadence.
- * Emergency detection always wins over lead form, FAQ, booking, or price questions.
+ * Emergency classification always wins over lead form, FAQ, booking, memberships, and price questions.
+ * When in doubt on gas or carbon monoxide, treat it as an emergency.
  */
-
-const EMERGENCY_PATTERNS = [
-  /\bgas\s+smell\b/i,
-  /\bsmell(?:s|ing)?\s+(?:like\s+)?gas\b/i,
-  /\bnatural\s+gas\b/i,
-  /\bcarbon\s+monoxide\b/i,
-  /\bCO\s*alarm\b/i,
-  /\bco\s+alarm\b/i,
-  /\bco\s+detector\b/i,
-  /\bfire\b/i,
-  /\bsmoke\b/i,
-  /\bwater\s+(?:near|by|on|around)\s+(?:electrical|electric|wires?|outlet|panel|furnace|unit)\b/i,
-  /\belectrical\s+(?:equipment|panel).{0,40}\bwater\b/i,
-  /\bwater.{0,40}\belectrical\b/i,
-];
 
 const RETIRED_MEMBERSHIP = [
   /comfort\s+club/i,
@@ -36,6 +22,151 @@ function includesAny(text, patterns) {
   return patterns.some((p) =>
     typeof p === "string" ? text.includes(p) : p.test(text),
   );
+}
+
+/** Normalize common typos before pattern checks. */
+export function normalizeEmergencyText(message) {
+  return (message || "")
+    .toLowerCase()
+    .replace(/\bsmel+\b/g, "smell")
+    .replace(/\bgass+\b/g, "gas")
+    .replace(/\bfurnance\b/g, "furnace")
+    .replace(/\bmonox(?:ide)?\b/g, "monoxide")
+    .replace(/\bcarbond?\s*monoxide\b/g, "carbon monoxide");
+}
+
+/**
+ * False-positive guards: educational / sales / seasonal / tiny drip / part-price
+ * questions that mention gas/CO/fire words but are not emergencies.
+ */
+export function isEmergencyFalsePositive(message) {
+  const text = message || "";
+  const n = normalizeEmergencyText(text);
+  if (
+    /\b(how\s+often|when\s+should|test(?:ing)?|replace|battery|batteries)\b/i.test(
+      n,
+    ) &&
+    /\b(co|carbon\s+monoxide)\b.*\b(detector|alarm|monitor)\b/i.test(n)
+  ) {
+    return true;
+  }
+  if (
+    /\b(sell|selling|buy|purchase|looking\s+for|recommend)\b/i.test(n) &&
+    /\bgas\s+furnaces?\b/i.test(n)
+  ) {
+    return true;
+  }
+  if (
+    /\b(when\s+should\s+i|time\s+to|ready\s+to)?\s*fire\s+up\s+(?:my\s+)?furnace\b/i.test(
+      n,
+    ) ||
+    /\bfire\s+up\s+(?:my\s+)?furnace\s+for\s+the\s+season\b/i.test(n)
+  ) {
+    return true;
+  }
+  if (
+    /\b(condensate|ac\s+drip|drain\s+line|little\s+drip|small\s+drip|dripping\s+(?:a\s+)?(?:little|bit))\b/i.test(
+      n,
+    ) &&
+    !/\b(standing\s+water|flood|soaked|electrical|outlet|power\s+on|spark)\b/i.test(
+      n,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(how\s+much|cost|price|pricing|quote|\$)\b/i.test(n) &&
+    /\b(flame\s+sensor|ignitor|igniter|thermocouple|capacitor|contactor)\b/i.test(
+      n,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Classify life-safety / urgent kinds.
+ * @returns {'gas'|'co'|'fire'|'burning_smell'|'water'|'no_heat_urgent'|'no_ac_urgent'|null}
+ */
+export function classifyEmergency(message) {
+  const text = (message || "").trim();
+  if (!text) return null;
+  if (isEmergencyFalsePositive(text)) return null;
+
+  const n = normalizeEmergencyText(text);
+
+  // Gas smell / leak / propane / sulfur / rotten eggs / hissing line
+  if (
+    /\b(smell|smells|smelling|odor|odour)\b.{0,40}\b(gas|propane|sulfur|sulphur|rotten\s+eggs?)\b/i.test(
+      n,
+    ) ||
+    /\b(gas|propane|sulfur|sulphur|rotten\s+eggs?)\b.{0,40}\b(smell|smells|smelling|odor|odour)\b/i.test(
+      n,
+    ) ||
+    /\bgas\s+(leak|line|smell)\b/i.test(n) ||
+    /\b(hissing|hiss)\b.{0,30}\b(gas|line|pipe|propane)\b/i.test(n) ||
+    /\b(gas|propane)\b.{0,30}\b(hissing|hiss|leak)\b/i.test(n) ||
+    /\bnatural\s+gas\b/i.test(n) ||
+    /\bsuspected\s+gas\b/i.test(n)
+  ) {
+    return "gas";
+  }
+
+  // CO alarm / detector / symptoms with heat on
+  if (
+    /\bcarbon\s+monoxide\b/i.test(n) ||
+    /\bco\s*(?:alarm|detector|monitor)\b/i.test(n) ||
+    /\b(?:alarm|detector|monitor)\b.{0,20}\b(?:beep(?:ing)?|going\s+off|sounding)\b/i.test(
+      n,
+    ) &&
+      /\bco\b|carbon/i.test(n) ||
+    (/\b(headache|headaches|dizzy|dizziness|nause(?:a|ous)|sick|light[- ]headed)\b/i.test(
+      n,
+    ) &&
+      /\b(heat|furnace|furnace\s+runs|when\s+(?:the\s+)?(?:heat|furnace)\s+is\s+on)\b/i.test(
+        n,
+      ))
+  ) {
+    return "co";
+  }
+
+  // Flames or smoke (plain "fire" allowed; "fire up furnace" is a false-positive guard above)
+  if (
+    /\b(flames?|on\s+fire|house\s+fire|fire)\b/i.test(n) ||
+    /\bsmoke\b/i.test(n)
+  ) {
+    return "fire";
+  }
+
+  // Burning electrical smell without flames — still life-safety phone-only
+  if (
+    /\b(burning\s+(?:smell|odor)|smells?\s+like\s+(?:it(?:'s| is)\s+)?burning|electrical\s+burn(?:ing)?\s+smell|burning\s+electrical)\b/i.test(
+      n,
+    )
+  ) {
+    return "burning_smell";
+  }
+
+  // Standing water by unit with power risk
+  if (
+    /\b(standing\s+water|water\s+(?:near|by|around|under|next\s+to)|flood(?:ing|ed)?)\b/i.test(
+      n,
+    ) &&
+    /\b(furnace|unit|air\s+handler|handler|outlet|electrical|electric|power\s+on|wires?|panel)\b/i.test(
+      n,
+    )
+  ) {
+    return "water";
+  }
+  if (
+    /\bwater\b.{0,40}\belectrical\b/i.test(n) ||
+    /\belectrical\b.{0,40}\bwater\b/i.test(n)
+  ) {
+    return "water";
+  }
+
+  return null;
 }
 
 /** Freezing / extreme-heat urgency markers for no-heat / no-AC. */
@@ -62,6 +193,16 @@ export function isUrgentComfort(message) {
   return null;
 }
 
+export function isLifeSafetyEmergency(kind) {
+  return (
+    kind === "gas" ||
+    kind === "co" ||
+    kind === "fire" ||
+    kind === "burning_smell" ||
+    kind === "water"
+  );
+}
+
 /**
  * @param {string} message
  * @param {{ leadStep?: string | null }} [session]
@@ -71,8 +212,9 @@ export function detectIntent(message, session = {}) {
   const text = (message || "").trim();
   const lower = text.toLowerCase();
 
-  // Emergency always wins — even mid lead form or empty-ish crisis phrasing.
-  if (text && EMERGENCY_PATTERNS.some((re) => re.test(text))) {
+  // Emergency always first — ahead of lead forms, FAQ, booking, memberships, prices.
+  const emergencyKind = classifyEmergency(text);
+  if (emergencyKind) {
     return "emergency";
   }
 
@@ -86,7 +228,12 @@ export function detectIntent(message, session = {}) {
   }
 
   // Mid lead-capture turns stay in lead flow unless emergency (already handled).
-  if (session.leadStep === "name" || session.leadStep === "phone") {
+  if (
+    session.leadStep === "name" ||
+    session.leadStep === "phone" ||
+    session.leadStep === "address" ||
+    session.leadStep === "issue"
+  ) {
     return "lead_continue";
   }
 
@@ -135,6 +282,12 @@ export function detectIntent(message, session = {}) {
     )
   ) {
     return "faq_winter";
+  }
+  if (
+    /\b(how\s+often|when\s+should|test(?:ing)?)\b/i.test(text) &&
+    /\b(co|carbon\s+monoxide)\b.*\b(detector|alarm)\b/i.test(text)
+  ) {
+    return "faq_co_test";
   }
 
   // Memberships before hours so "after-hours fees" does not steal the match.
@@ -252,6 +405,5 @@ export function detectIntent(message, session = {}) {
 }
 
 export function isEmergencyMessage(message) {
-  const text = (message || "").trim();
-  return text.length > 0 && EMERGENCY_PATTERNS.some((re) => re.test(text));
+  return classifyEmergency(message) != null;
 }

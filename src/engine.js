@@ -6,7 +6,12 @@ import { readFileSync, appendFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sanitize, assertNoForbidden } from "./config.js";
-import { detectIntent, isEmergencyMessage } from "./intents.js";
+import {
+  detectIntent,
+  isEmergencyMessage,
+  classifyEmergency,
+  isLifeSafetyEmergency,
+} from "./intents.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -110,10 +115,43 @@ function greeting() {
   );
 }
 
-function emergencyReply() {
+function emergencyReply(kind) {
+  const phone = company.phone;
+  if (kind === "gas") {
+    return (
+      `Leave the house now and get everyone out. ` +
+      `Don't use light switches, lighters, matches, or anything that could spark. ` +
+      `Once outside, call 911 or the gas company. Then call Persic Heating & Air at ${phone}.`
+    );
+  }
+  if (kind === "co") {
+    return (
+      `Leave now and get into fresh air. ` +
+      `Don't use switches or lighters on the way out. ` +
+      `Call 911 or the gas company from outside, then ${phone}.`
+    );
+  }
+  if (kind === "fire") {
+    return (
+      `Get everyone out and call 911 from outside, then call Persic Heating & Air at ${phone}.`
+    );
+  }
+  if (kind === "burning_smell") {
+    return (
+      `Turn the system off at the thermostat and stay away from the unit. ` +
+      `Call Persic Heating & Air at ${phone}. Don't go back to troubleshoot it.`
+    );
+  }
+  if (kind === "water") {
+    return (
+      `Stay out of the water. Don't touch the unit or outlets. ` +
+      `Shut the breaker off only if you can reach it without standing in water, then call ${phone}.`
+    );
+  }
+  // Default life-safety wording when kind is unknown but flagged.
   return (
     `Please leave the house right away. Don't touch switches or lighters. ` +
-    `From outside, call 911 or your gas company, then call us at ${company.phone}. ` +
+    `From outside, call 911 or your gas company, then call us at ${phone}. ` +
     `We won't try to figure this out over chat — safety comes first.`
   );
 }
@@ -338,11 +376,14 @@ export function processMessage(message, session = {}) {
     leadName: session.leadName ?? null,
   };
 
-  // Emergency interrupts any in-progress lead form.
-  if (isEmergencyMessage(text)) {
-    return finalize(emergencyReply(), { leadStep: null, leadName: null }, [
-      phoneAction(),
-    ]);
+  // Emergency interrupts any in-progress lead form — always first.
+  const emergencyKind = classifyEmergency(text);
+  if (emergencyKind || isEmergencyMessage(text)) {
+    const kind = emergencyKind || "gas";
+    const actions = isLifeSafetyEmergency(kind)
+      ? [phoneAction()]
+      : [phoneAction(), scheduleAction()];
+    return finalize(emergencyReply(kind), { leadStep: null, leadName: null }, actions);
   }
 
   // Lead capture continuation
@@ -390,8 +431,18 @@ export function processMessage(message, session = {}) {
       reply = greeting();
       actions = [scheduleAction(), phoneAction()];
       break;
-    case "emergency":
-      reply = emergencyReply();
+    case "emergency": {
+      const kind = classifyEmergency(text) || "gas";
+      reply = emergencyReply(kind);
+      actions = isLifeSafetyEmergency(kind)
+        ? [phoneAction()]
+        : [phoneAction(), scheduleAction()];
+      break;
+    }
+    case "faq_co_test":
+      reply =
+        `A CO detector should be tested about once a month and replaced per the maker's date on the unit. ` +
+        `If yours is beeping for no clear reason, treat it as urgent — leave and call 911 or the gas company, then ${company.phone}.`;
       actions = [phoneAction()];
       break;
     case "hours":
