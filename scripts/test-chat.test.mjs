@@ -19,7 +19,11 @@ import {
   sanitize,
   assertNoForbidden,
 } from "../src/config.js";
-import { detectIntent, isEmergencyMessage } from "../src/intents.js";
+import {
+  detectIntent,
+  isEmergencyMessage,
+  classifyEmergency,
+} from "../src/intents.js";
 
 const company = getCompany();
 
@@ -199,11 +203,13 @@ describe("emergency priority", () => {
   });
 
   test("emergency reply is safety-first with public phone", () => {
-    const { reply: text } = reply("I smell gas");
+    const { reply: text, actions } = reply("I smell gas");
     expect(text.toLowerCase()).toMatch(/leave the house/);
     expect(text.toLowerCase()).toMatch(/911|gas company/);
     expect(text).toContain("(605) 531-0945");
     expect(text.toLowerCase()).not.toMatch(/diagnos/);
+    expect(actions.every((a) => a.type !== "schedule")).toBe(true);
+    expect(actions.some((a) => a.type === "phone")).toBe(true);
   });
 
   test("emergency interrupts in-progress lead form", () => {
@@ -212,6 +218,55 @@ describe("emergency priority", () => {
     const second = reply("I smell gas", first.session);
     expect(second.reply.toLowerCase()).toMatch(/leave the house/);
     expect(second.session.leadStep).toBeNull();
+  });
+
+  test("typo and phrasing coverage for gas/CO/fire/water", () => {
+    const phrases = [
+      "I smel gass near the furnance",
+      "rotten eggs smell in the basement",
+      "sulfur odor by the water heater",
+      "propane leak outside",
+      "hissing gas line in the utility room",
+      "CO detector beeping",
+      "headaches and dizziness when the heat is on",
+      "smoke in the hallway",
+      "flames from the furnace",
+      "burning electrical smell from the unit",
+      "standing water by the unit with power on",
+    ];
+    for (const msg of phrases) {
+      expect(detectIntent(msg)).toBe("emergency");
+      const r = reply(msg);
+      expect(r.reply).toMatch(/\(605\) 531-0945|605-531-0945/);
+      expect(r.actions.some((a) => a.type === "schedule")).toBe(false);
+      expect(r.reply.toLowerCase()).not.toMatch(
+        /probably|you're fine|dirty filter|go back inside|reset the furnace/,
+      );
+    }
+  });
+
+  test("CO wording gets people outside first", () => {
+    const r = reply("carbon monoxide alarm");
+    expect(classifyEmergency("carbon monoxide alarm")).toBe("co");
+    expect(r.reply.toLowerCase()).toMatch(/leave|fresh air/);
+    expect(r.reply.toLowerCase()).toMatch(/911|gas company/);
+    expect(r.reply).toContain("(605) 531-0945");
+  });
+
+  test("false positives are not emergencies", () => {
+    expect(detectIntent("How often should I test my CO detector?")).not.toBe(
+      "emergency",
+    );
+    expect(detectIntent("Do you sell gas furnaces?")).not.toBe("emergency");
+    expect(
+      detectIntent("When should I fire up my furnace for the season?"),
+    ).not.toBe("emergency");
+    expect(detectIntent("My AC has a small condensate drip")).not.toBe(
+      "emergency",
+    );
+    const price = reply("How much for a flame sensor?");
+    expect(detectIntent("How much for a flame sensor?")).toBe("pricing");
+    expect(price.reply).not.toMatch(/\$\d/);
   });
 });
 
