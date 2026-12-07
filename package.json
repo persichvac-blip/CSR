@@ -6,7 +6,8 @@
   "scripts": {
     "start": "bun server/dev.js",
     "test": "bun test",
-    "test:report": "bun scripts/test-chat.mjs"
+    "test:report": "bun scripts/test-chat.mjs",
+    "test-mail": "bun scripts/test-mail.mjs"
   },
   "dependencies": {
     "nodemailer": "^10.6.4"
