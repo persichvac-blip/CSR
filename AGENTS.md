@@ -1,5 +1,9 @@
 # Cadence — Persic Heating & Air
 
+## No credentials in the repo
+
+Never commit real passwords, app passwords, API keys, tokens, or SMTP credentials. `.env.example` holds placeholders only (for example `CADENCE_SMTP_PASS=your-app-password-here`). Real values live only in the host's Secrets.
+
 ## Identity
 
 Website customer-service chat for Persic Heating & Air LLC, a local family-owned HVAC shop in Madison, South Dakota.
@@ -35,5 +39,5 @@ Cadence may introduce herself as Cadence with Persic Heating & Air. She must nev
 - Main files: src/engine.js, src/intents.js, src/app.js, src/config.js, src/booking.js, src/leads.js, knowledge/company.json, knowledge/faq.json, public/widget.js, server/dev.js, scripts/test-chat.mjs, embed-snippet.html.
 - Forbidden customer-facing terms live in src/config.js (CRM, bot, handoff, queue, AI assistant, language model, Secretary, inbox, ticket). Keep that list and the sanitize() / assertNoForbidden() checks. Internal handoff text (including "Source: Cadence AI CSR") must never appear in customer replies.
 - data/leads.jsonl is gitignored and may contain personal contact info. Never read, print, commit, or paste its contents. Use only fake names and numbers in tests.
-- Booking handoffs email the exact BOOKING REQUEST text (subject "BOOKING REQUEST") to persichvac@mail.grokbot.com via free SMTP env vars (CADENCE_SMTP_* / CADENCE_MAIL_FROM / CADENCE_BOOKING_TO). Suggested Gmail host/port in `.env.example` (`smtp.gmail.com`, 465 or 587); leave user/pass/from blank for Kevin. Never commit or log SMTP credentials. If unset or send fails/times out, quietly append to data/leads.jsonl and tell the customer someone will follow up — never say it failed. Do not call Secretary, CRM, or Housecall Pro from this repo.
+- Booking handoffs email the exact BOOKING REQUEST text (subject "BOOKING REQUEST") to persichvac@mail.grokbot.com via free SMTP env vars (CADENCE_SMTP_* / CADENCE_MAIL_FROM / CADENCE_BOOKING_TO). Suggested Gmail host/port in `.env.example` (`smtp.gmail.com`, 465 or 587). User, password, and from stay placeholders, never real SMTP credentials. Never commit or log SMTP credentials. If unset or send fails/times out, quietly append to data/leads.jsonl and tell the customer someone will follow up — never say it failed. Do not call Secretary, CRM, or Housecall Pro from this repo.
 - Default port is 8795. Do not spend money. Do not add deploy scripts that push to Workers or the live site.

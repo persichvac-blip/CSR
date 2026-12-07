@@ -1,6 +1,13 @@
 data/leads.jsonl
+# Local secrets. .env.example stays tracked.
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
 node_modules/
 .playwright-mcp/
