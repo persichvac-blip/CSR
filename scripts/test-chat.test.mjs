@@ -32,6 +32,7 @@ import {
   buildBookingMail,
   buildNodemailerTransportOptions,
   resolveSmtpTls,
+  sendHandoffEmail,
   parseStructuredBookingResponse,
   setBookingMailSender,
   resetBookingMailSender,
@@ -76,6 +77,7 @@ beforeEach(() => {
     "CADENCE_MAIL_FROM",
     "CADENCE_BOOKING_TO",
     "CADENCE_SMTP_TIMEOUT_MS",
+    "CADENCE_SMTP_SECURE",
   ]) {
     delete process.env[key];
   }
@@ -93,6 +95,7 @@ afterEach(() => {
     "CADENCE_MAIL_FROM",
     "CADENCE_BOOKING_TO",
     "CADENCE_SMTP_TIMEOUT_MS",
+    "CADENCE_SMTP_SECURE",
   ]) {
     delete process.env[key];
   }
@@ -1015,6 +1018,56 @@ describe("SMTP booking transport", () => {
     expect(opts587.requireTLS).toBe(true);
   });
 
+  test("unset host and port use Gmail STARTTLS on 587", () => {
+    const cfg = getSmtpConfig({});
+    expect(cfg.host).toBe("smtp.gmail.com");
+    expect(cfg.port).toBe(587);
+    expect(cfg.secure).toBe(false);
+    expect(cfg.requireTLS).toBe(true);
+    expect(cfg.configured).toBe(false);
+    const opts = buildNodemailerTransportOptions({
+      ...cfg,
+      user: "cadence@example.test",
+      pass: FAKE_PASS,
+    });
+    expect(opts.host).toBe("smtp.gmail.com");
+    expect(opts.port).toBe(587);
+    expect(opts.secure).toBe(false);
+    expect(opts.requireTLS).toBe(true);
+
+    const blank = getSmtpConfig({
+      CADENCE_SMTP_HOST: "   ",
+      CADENCE_SMTP_PORT: "",
+    });
+    expect(blank.host).toBe("smtp.gmail.com");
+    expect(blank.port).toBe(587);
+    expect(blank.requireTLS).toBe(true);
+
+    const invalid = getSmtpConfig({ CADENCE_SMTP_PORT: "nope" });
+    expect(invalid.port).toBe(587);
+    expect(invalid.requireTLS).toBe(true);
+  });
+
+  test("CADENCE_SMTP_HOST and CADENCE_SMTP_PORT override the defaults", () => {
+    const cfg = getSmtpConfig({
+      CADENCE_SMTP_HOST: "smtp.override.test",
+      CADENCE_SMTP_PORT: "2525",
+      CADENCE_SMTP_USER: "cadence@example.test",
+      CADENCE_SMTP_PASS: FAKE_PASS,
+      CADENCE_MAIL_FROM: "cadence@example.test",
+    });
+    expect(cfg.configured).toBe(true);
+    expect(cfg.host).toBe("smtp.override.test");
+    expect(cfg.port).toBe(2525);
+    expect(cfg.secure).toBe(false);
+    expect(cfg.requireTLS).toBe(true);
+    const opts = buildNodemailerTransportOptions(cfg);
+    expect(opts.host).toBe("smtp.override.test");
+    expect(opts.port).toBe(2525);
+    expect(opts.secure).toBe(false);
+    expect(opts.requireTLS).toBe(true);
+  });
+
   test("exact subject, body, and recipient on success", async () => {
     resetBookingAdapter();
     configureSmtpEnv();
@@ -1035,6 +1088,18 @@ describe("SMTP booking transport", () => {
     expect(calls[0].mail.text).toContain("Source: Cadence AI CSR");
     expect(JSON.stringify(result)).not.toContain(FAKE_PASS);
     expect(JSON.stringify(calls[0].mail)).not.toContain(FAKE_PASS);
+    const lines = [];
+    const original = process.stdout.write;
+    process.stdout.write = (chunk) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    try {
+      await submitBooking(sampleFields);
+    } finally {
+      process.stdout.write = original;
+    }
+    expect(lines.join("")).not.toContain("smtp_error");
   });
 
   test("failure retries once then falls back to leads without failure wording", async () => {
@@ -1097,6 +1162,10 @@ describe("SMTP booking transport", () => {
     });
     const cfg = getSmtpConfig();
     expect(cfg.configured).toBe(false);
+    expect(cfg.host).toBe("smtp.gmail.com");
+    expect(cfg.port).toBe(587);
+    expect(cfg.secure).toBe(false);
+    expect(cfg.requireTLS).toBe(true);
     expect(cfg.to).toBe("persichvac@mail.grokbot.com");
     const { result } = await submitBooking(sampleFields);
     expect(hits).toBe(0);
@@ -1119,6 +1188,58 @@ describe("SMTP booking transport", () => {
       status: "confirmed",
       confirmedTime: "Friday 2:00 PM Central Time",
     });
+  });
+
+  test("send failure logs redacted code, response, command, and message", async () => {
+    resetBookingAdapter();
+    configureSmtpEnv();
+    const cfg = getSmtpConfig();
+    const handoff = {
+      text: buildHandoffText(sampleFields),
+      name: sampleFields.name,
+      phone: sampleFields.phone,
+      address: sampleFields.address,
+      issue: sampleFields.issue,
+      windows: sampleFields.windows,
+      email: sampleFields.email,
+    };
+    setBookingMailSender(async () => {
+      const err = new Error(
+        `auth failed ${FAKE_PASS} for ${cfg.user} about ${sampleFields.name} ${sampleFields.phone} ${sampleFields.address}`,
+      );
+      err.code = "EAUTH";
+      err.responseCode = 535;
+      err.command = "AUTH PLAIN";
+      throw err;
+    });
+    const lines = [];
+    const original = process.stdout.write;
+    process.stdout.write = (chunk) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let result;
+    try {
+      result = await sendHandoffEmail(handoff, cfg);
+    } finally {
+      process.stdout.write = original;
+    }
+    expect(result.status).toBe("error");
+    expect(result.error).toBe("timeout_or_network");
+    const log = lines.join("");
+    expect(log.match(/smtp_error/g)).toHaveLength(2);
+    expect(log).toContain("code=EAUTH");
+    expect(log).toContain("responseCode=535");
+    expect(log).toContain("command=AUTH PLAIN");
+    expect(log).toContain("message=auth failed");
+    expect(log).toContain("[REDACTED]");
+    expect(log).not.toContain(FAKE_PASS);
+    expect(log).not.toContain(cfg.user);
+    expect(log).not.toContain(sampleFields.name);
+    expect(log).not.toContain(sampleFields.phone);
+    expect(log).not.toContain(sampleFields.address);
+    expect(log).not.toContain("BOOKING REQUEST");
+    expect(log).not.toContain("Cadence AI CSR");
   });
 
   test("SMTP password never appears in public output", () => {

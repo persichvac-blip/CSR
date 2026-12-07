@@ -31,6 +31,8 @@ export const DEFAULT_BOOKING_TO = "persichvac@mail.grokbot.com";
 export const WINDOWS_MAX = 200;
 export const EMAIL_MAX = 120;
 export const SMTP_TIMEOUT_MS = 4_000;
+export const DEFAULT_SMTP_HOST = "smtp.gmail.com";
+export const DEFAULT_SMTP_PORT = 587;
 
 /** @typedef {{ status: 'options'|'confirmed'|'pending'|'fallback'|'error', options?: string[], confirmedTime?: string|null, error?: string }} BookingAdapterResult */
 /** @typedef {{ submit: (handoff: object, context?: object) => Promise<BookingAdapterResult> }} BookingAdapter */
@@ -234,10 +236,12 @@ export function resolveSmtpTls(port, secureOverride) {
  * A Gmail app password works for SMTP when host is smtp.gmail.com.
  */
 export function getSmtpConfig(env = process.env) {
-  const host = (env.CADENCE_SMTP_HOST || "").trim();
-  const portRaw = (env.CADENCE_SMTP_PORT || "465").trim();
-  const port = Number(portRaw);
-  const resolvedPort = Number.isFinite(port) && port > 0 ? port : 465;
+  const host =
+    String(env.CADENCE_SMTP_HOST ?? "").trim() || DEFAULT_SMTP_HOST;
+  const portRaw = String(env.CADENCE_SMTP_PORT ?? "").trim();
+  const port = portRaw ? Number(portRaw) : DEFAULT_SMTP_PORT;
+  const resolvedPort =
+    Number.isFinite(port) && port > 0 ? port : DEFAULT_SMTP_PORT;
   const user = (env.CADENCE_SMTP_USER || "").trim();
   const pass = (env.CADENCE_SMTP_PASS || "").trim();
   const from = (env.CADENCE_MAIL_FROM || "").trim();
@@ -250,7 +254,7 @@ export function getSmtpConfig(env = process.env) {
   const configured = Boolean(host && user && pass && from);
   return {
     configured,
-    host: host || null,
+    host,
     port: resolvedPort,
     secure,
     requireTLS,
@@ -345,6 +349,66 @@ export function buildNodemailerTransportOptions(config) {
   };
 }
 
+function redactExact(text, secrets) {
+  let out = String(text ?? "");
+  const list = secrets
+    .filter((secret) => typeof secret === "string" && secret.length > 0)
+    .sort((a, b) => b.length - a.length);
+  for (const secret of list) {
+    out = out.split(secret).join("[REDACTED]");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
+function smtpLogSecrets(config, handoff) {
+  const secrets = [
+    config?.user,
+    config?.pass,
+    config?.from,
+  ];
+  if (handoff && typeof handoff === "object") {
+    for (const key of [
+      "name",
+      "phone",
+      "phoneDisplay",
+      "address",
+      "issue",
+      "windows",
+      "email",
+      "text",
+      "selectedOption",
+    ]) {
+      if (handoff[key] != null) secrets.push(String(handoff[key]));
+    }
+  }
+  return secrets;
+}
+
+/**
+ * One stdout line: code, responseCode, command, message.
+ * SMTP user, password, from address, and booking fields are removed.
+ */
+export function formatSmtpErrorLog(err, config, handoff) {
+  const secrets = smtpLogSecrets(config, handoff);
+  const code = err && err.code != null ? String(err.code) : "";
+  const responseCode =
+    err && err.responseCode != null ? String(err.responseCode) : "";
+  const command = err && err.command != null ? String(err.command) : "";
+  const message =
+    err && err.message != null ? String(err.message) : err ? String(err) : "";
+  return [
+    "smtp_error",
+    `code=${redactExact(code, secrets)}`,
+    `responseCode=${redactExact(responseCode, secrets)}`,
+    `command=${redactExact(command, secrets)}`,
+    `message=${redactExact(message, secrets)}`,
+  ].join(" ");
+}
+
+function logSmtpFailure(err, config, handoff) {
+  process.stdout.write(`${formatSmtpErrorLog(err, config, handoff)}\n`);
+}
+
 async function sendViaNodemailer(mail, config) {
   const transporter = nodemailer.createTransport(
     buildNodemailerTransportOptions(config),
@@ -375,7 +439,8 @@ export async function sendHandoffEmail(handoff, config) {
       }, config.timeoutMs);
 
       return parseStructuredBookingResponse(result);
-    } catch {
+    } catch (err) {
+      logSmtpFailure(err, config, handoff);
       lastError = "timeout_or_network";
     }
   }
