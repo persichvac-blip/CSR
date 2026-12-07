@@ -6,12 +6,11 @@ Schedule Now runs an in-chat booking flow (`src/booking.js`). Completed handoffs
 
 ## SMTP (booking handoff)
 
-Cadence runs locally — put secrets in a local `.env` (not GitHub secrets). Copy `.env.example` to `.env`. Suggested Gmail defaults (non-secret):
+Cadence runs locally — put secrets in a local `.env` (not GitHub secrets). Copy `.env.example` to `.env`.
 
-- `CADENCE_SMTP_HOST=smtp.gmail.com`
-- `CADENCE_SMTP_PORT=465` (implicit TLS) or `587` (STARTTLS)
+When `CADENCE_SMTP_HOST` is unset, the server uses `smtp.gmail.com`. When `CADENCE_SMTP_PORT` is unset, it uses `587` with STARTTLS (`secure: false`, `requireTLS: true`). Setting either variable overrides that default. Port `465` is implicit TLS. `CADENCE_SMTP_USER`, `CADENCE_SMTP_PASS`, and `CADENCE_MAIL_FROM` are still required before a message is sent (a Gmail app password works). Never commit credentials. `.env` and `.env.*` are gitignored (`.env.example` is kept).
 
-Set `CADENCE_SMTP_USER`, `CADENCE_SMTP_PASS`, and `CADENCE_MAIL_FROM` in your local `.env` only (Gmail app password works). Never commit credentials. `.env` and `.env.*` are gitignored (`.env.example` is kept).
+A failed or timed-out send writes one line to server stdout: `smtp_error` with `code`, `responseCode`, `command`, and `message`. That line has the SMTP user, password, from address, and booking fields removed. The customer still hears that someone will follow up.
 
 To verify SMTP without going through chat:
 

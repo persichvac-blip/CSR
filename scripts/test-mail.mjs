@@ -27,7 +27,6 @@ const ENV_KEYS = [
 ];
 
 const REQUIRED_FOR_SEND = [
-  "CADENCE_SMTP_HOST",
   "CADENCE_SMTP_USER",
   "CADENCE_SMTP_PASS",
   "CADENCE_MAIL_FROM",
@@ -53,11 +52,13 @@ function reportEnv() {
   for (const key of ENV_KEYS) {
     const status = isSet(key) ? "set" : "missing";
     const note =
-      key === "CADENCE_SMTP_PORT" && !isSet(key)
-        ? " (optional; defaults to 465)"
-        : key === "CADENCE_BOOKING_TO" && !isSet(key)
-          ? ` (optional; defaults to ${DEFAULT_BOOKING_TO})`
-          : "";
+      key === "CADENCE_SMTP_HOST" && !isSet(key)
+        ? " (optional; defaults to smtp.gmail.com)"
+        : key === "CADENCE_SMTP_PORT" && !isSet(key)
+          ? " (optional; defaults to 587, STARTTLS)"
+          : key === "CADENCE_BOOKING_TO" && !isSet(key)
+            ? ` (optional; defaults to ${DEFAULT_BOOKING_TO})`
+            : "";
     console.log(`  ${key}: ${status}${note}`);
   }
   console.log("");
