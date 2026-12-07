@@ -1,4 +1,6 @@
 data/leads.jsonl
 .env
+.env.*
+!.env.example
 node_modules/
 .playwright-mcp/
