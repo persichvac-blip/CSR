@@ -260,6 +260,63 @@ export function detectIntent(message, session = {}) {
     return "callback";
   }
 
+  // Specials / discounts / offers — before general pricing so expired deals are never quoted.
+  // Do not match bare "offer" ("What memberships do you offer?").
+  if (
+    /\b(specials?|discounts?|deals?|coupons?|promotions?|promo)\b/i.test(text) ||
+    /\b(offers|any\s+offer|current\s+offers?|special\s+offers?|your\s+offers?)\b/i.test(
+      text,
+    ) ||
+    /\b(fall\s+special|november\s+(?:2026\s+)?special)\b/i.test(text) ||
+    (/\$?\s*160\b/.test(text) && /\b(fall|special|discount)\b/i.test(text))
+  ) {
+    return "specials";
+  }
+
+  // Spray foam is no longer offered (MKT-28).
+  if (/\b(spray\s*foam|sprayfoam)\b/i.test(text)) {
+    return "spray_foam";
+  }
+
+  // Lake Cabin Care — message only (EST-33).
+  if (/\b(lake\s+cabin(?:\s+care)?|cabin\s+care)\b/i.test(text)) {
+    return "lake_cabin_care";
+  }
+
+  // Edge services — do not promise; take a message for Kevin.
+  if (
+    /\b(electrical[-\s]?only|electrical\s+work|electrician|just\s+electrical)\b/i.test(
+      text,
+    ) ||
+    /\b(commercial\s+new[-\s]?builds?|new[-\s]?build\s+commercial|commercial\s+(?:new\s+)?construction)\b/i.test(
+      text,
+    ) ||
+    /\b(gas\s+fireplaces?|fireplaces?|gas\s+logs?)\b/i.test(text)
+  ) {
+    return "edge_service";
+  }
+
+  // Own-appointment lookup before generic scheduling. Never disclose other customers.
+  if (
+    /\b((?:look\s*up|lookup|check|confirm|verify|find|status\s+of)\s+(?:my\s+)?(?:existing\s+)?appointment|my\s+(?:existing\s+)?appointment|existing\s+appointment|when\s+is\s+my\s+appointment|do\s+i\s+have\s+an\s+appointment|appointment\s+(?:status|time|lookup)|what(?:'s| is)\s+my\s+appointment)\b/i.test(
+      text,
+    )
+  ) {
+    return "appointment_lookup";
+  }
+
+  // Public email — before location so "email address" is not treated as a street address.
+  if (
+    /\b(e-?mail(?:\s+address)?|your\s+email|email\s+you)\b/i.test(text) &&
+    !/\b(schedule|book|booking)\b/i.test(text)
+  ) {
+    return "email";
+  }
+
+  if (/\b(bbb|better\s+business\s+bureau)\b/i.test(text)) {
+    return "bbb";
+  }
+
   // Pricing questions win over repair topic words when cost is asked.
   if (
     /\b(how\s+much|cost|price|pricing|quote|estimate\s+cost|\$|dollars?|rates?|fees?\s+for\s+(?:repair|diagnostic|install)|what(?:'s| is)\s+the\s+(?:price|cost|fee)|how\s+much\s+to\s+(?:fix|repair|install|diagnose))\b/i.test(

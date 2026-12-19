@@ -9,7 +9,7 @@
       "https://persichvac.com/memberships"
     ],
     "liveBodiesAvailable": true,
-    "note": "Refreshed 2026-12-06 from live hash-route FAQ bodies (embedded FAQPage JSON-LD plus rendered article pages), the fall furnace prep tip, and the public services page. All eight current FAQ titles were verified with bodies. The live filter-change article body ends abruptly after “all affect how often.” — Cadence’s answer uses only that published sentence plus matching guidance from the fall furnace prep tip (1–3 months; pets/dust often need more). Kevin decided Cadence’s MERV answer is mid-range (often about MERV 8 to 11), not the highest MERV you can buy — intentionally overriding the live site’s MERV 5–8 / MERV 8 wording while keeping the rest of that article’s live guidance (filter protects equipment; high MERV can restrict airflow; size match; IAQ add-ons). Freon/repair articles on the site discuss repair-vs-replace in relative terms with no dollar amounts; no repair, diagnostic, or install prices were copied. Gas/CO lines in FAQ answers follow the hard safety rule (leave, call 911 or the gas company from outside, then (605) 531-0945), not a soft “call us” only. Contact/membership pages matched AGENTS.md for address, phone, Mon–Fri 8–5 / weekend closed, and Essentials/Comfort/Elite fees; contact formats the city as “Madison, SD” (comma) while AGENTS.md uses “Madison SD” — kept AGENTS.md. No review counts were added."
+    "note": "Refreshed 2026-12-06 from live hash-route FAQ bodies (embedded FAQPage JSON-LD plus rendered article pages), the fall furnace prep tip, and the public services page. All eight current FAQ titles were verified with bodies. The live filter-change article body ends abruptly after “all affect how often.” — Cadence’s answer uses only that published sentence plus matching guidance from the fall furnace prep tip (1–3 months; pets/dust often need more). Kevin decided Cadence’s MERV answer is mid-range (often about MERV 8 to 11), not the highest MERV you can buy — intentionally overriding the live site’s MERV 5–8 / MERV 8 wording while keeping the rest of that article’s live guidance (filter protects equipment; high MERV can restrict airflow; size match; IAQ add-ons). Freon/repair articles on the site discuss repair-vs-replace in relative terms with no dollar amounts; no repair, diagnostic, or install prices were copied. Gas/CO lines in FAQ answers follow the hard safety rule (leave immediately, call 911 or your gas utility from outside, then (605) 531-0945), not a soft “call us” only. Contact/membership pages matched AGENTS.md for address, phone, Mon–Fri 8–5 / weekend closed, and Essentials/Comfort/Elite fees. Public address is 1317 John Deere Cir, Madison, SD 57042. No review counts were added."
   },
   "categories": [
     {
@@ -123,7 +123,7 @@
             "heat my house with",
             "safe to heat"
           ],
-          "answer": "No. Please don’t heat your home with the oven or stovetop. Gas ovens can make carbon monoxide, and leaving any oven on for long stretches is a fire risk. Use a properly rated indoor space heater — keep it away from curtains and furniture, and never leave it unattended. Close off unused rooms and dress in layers while you wait. If you smell gas or a CO alarm sounds, leave the house, call 911 or the gas company from outside, then call (605) 531-0945. For a furnace that won’t heat, call us so we can get it checked."
+          "answer": "No. Please don’t heat your home with the oven or stovetop. Gas ovens can make carbon monoxide, and leaving any oven on for long stretches is a fire risk. Use a properly rated indoor space heater — keep it away from curtains and furniture, and never leave it unattended. Close off unused rooms and dress in layers while you wait. If you smell gas or a CO alarm sounds, leave immediately, call 911 or your gas utility from outside, then call (605) 531-0945. For a furnace that won’t heat, call us so we can get it checked."
         },
         {
           "id": "furnace-blowing-cold",
@@ -136,7 +136,7 @@
             "not heating",
             "cool air from vents"
           ],
-          "answer": "Common causes are the thermostat fan set to “On” instead of “Auto,” a dirty filter, burners that light and then shut off, or a heat pump in defrost mode. Check the fan setting and the filter first. Many furnaces also blow cooler air for 30–60 seconds at startup while things warm up — that part is normal. If burners keep going out or the furnace short-cycles, have it looked at. If you smell gas, leave the house, call 911 or the gas company from outside, then call (605) 531-0945."
+          "answer": "Common causes are the thermostat fan set to “On” instead of “Auto,” a dirty filter, burners that light and then shut off, or a heat pump in defrost mode. Check the fan setting and the filter first. Many furnaces also blow cooler air for 30–60 seconds at startup while things warm up — that part is normal. If burners keep going out or the furnace short-cycles, have it looked at. If you smell gas, leave immediately, call 911 or your gas utility from outside, then call (605) 531-0945."
         },
         {
           "id": "pilot-light-ignition",
@@ -151,7 +151,7 @@
             "burners won't light",
             "electronic ignition"
           ],
-          "answer": "Probably not a simple pilot issue. Most modern furnaces use electronic ignition, not a standing pilot. When they won’t light, it’s often the igniter, flame sensor, gas valve, pressure switch, thermostat, or control board. Some older furnaces and many mobile-home units still have a standing pilot — if yours does, check for that small blue flame and follow the instructions on the unit only if you don’t smell gas. If you smell gas, leave the house, call 911 or the gas company from outside, then call (605) 531-0945. Don’t keep restarting it. If burners won’t stay lit, have us take a look."
+          "answer": "Probably not a simple pilot issue. Most modern furnaces use electronic ignition, not a standing pilot. When they won’t light, it’s often the igniter, flame sensor, gas valve, pressure switch, thermostat, or control board. Some older furnaces and many mobile-home units still have a standing pilot — if yours does, check for that small blue flame and follow the instructions on the unit only if you don’t smell gas. If you smell gas, leave immediately, call 911 or your gas utility from outside, then call (605) 531-0945. Don’t keep restarting it. If burners won’t stay lit, have us take a look."
         },
         {
           "id": "fall-furnace-prep",
@@ -165,7 +165,7 @@
             "fall checklist",
             "prepare furnace"
           ],
-          "answer": "Mid-September is a good window around Madison — nights cool off before the first hard freeze. Put in a clean filter with the airflow arrow toward the furnace. Switch the thermostat to heat and run a short test. Open supply vents and returns; clear boxes and flammables away from the furnace. Test CO and smoke alarms. Leave gas, combustion, and anything inside the cabinet to a technician. If the furnace won’t start, short-cycles, or something smells wrong, call before you need heat every day. Gas smell or a CO alarm: leave the house, call 911 or the gas company from outside, then (605) 531-0945."
+          "answer": "Mid-September is a good window around Madison — nights cool off before the first hard freeze. Put in a clean filter with the airflow arrow toward the furnace. Switch the thermostat to heat and run a short test. Open supply vents and returns; clear boxes and flammables away from the furnace. Test CO and smoke alarms. Leave gas, combustion, and anything inside the cabinet to a technician. If the furnace won’t start, short-cycles, or something smells wrong, call before you need heat every day. Gas smell or a CO alarm: leave immediately, call 911 or your gas utility from outside, then (605) 531-0945."
         }
       ]
     },
