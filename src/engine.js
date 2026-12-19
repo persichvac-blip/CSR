@@ -50,6 +50,8 @@ const company = JSON.parse(readFileSync(COMPANY_PATH, "utf8"));
 const faqData = JSON.parse(readFileSync(FAQ_PATH, "utf8"));
 
 const ESSENTIALS_PITCH = company.essentialsPitch;
+const SPECIALS_WORDING = company.specialsWording;
+const SPRAY_FOAM_WORDING = company.noLongerOffered.sprayFoam;
 
 function allFaqArticles() {
   const categories = Array.isArray(faqData?.categories) ? faqData.categories : [];
@@ -147,16 +149,16 @@ function emergencyReply(kind) {
   const phone = company.phone;
   if (kind === "gas") {
     return (
-      `Leave the house now and get everyone out. ` +
+      `Leave the house immediately and get everyone out. ` +
       `Don't use light switches, lighters, matches, or anything that could spark. ` +
-      `Once outside, call 911 or the gas company. Then call Persic Heating & Air at ${phone}.`
+      `Once outside, call 911 or your gas utility from outside. Then call Persic Heating & Air at ${phone}.`
     );
   }
   if (kind === "co") {
     return (
-      `Leave now and get into fresh air. ` +
+      `Leave immediately and get into fresh air. ` +
       `Don't use switches or lighters on the way out. ` +
-      `Call 911 or the gas company from outside, then ${phone}.`
+      `Call 911 or your gas utility from outside, then ${phone}.`
     );
   }
   if (kind === "fire") {
@@ -179,7 +181,7 @@ function emergencyReply(kind) {
   // Default life-safety wording when kind is unknown but flagged.
   return (
     `Please leave the house right away. Don't touch switches or lighters. ` +
-    `From outside, call 911 or your gas company, then call us at ${phone}. ` +
+    `From outside, call 911 or your gas utility, then call us at ${phone}. ` +
     `We won't try to figure this out over chat — safety comes first.`
   );
 }
@@ -201,8 +203,45 @@ function locationReply() {
 
 function phoneReply() {
   return (
-    `You can reach ${company.businessName} at ${company.phone}. ` +
+    `You can reach ${company.businessName} at ${company.phone} or ${company.email}. ` +
     `Schedule Now is there too if you'd rather pick a time online.`
+  );
+}
+
+function emailReply() {
+  return (
+    `You can email ${company.shortName} at ${company.email}. ` +
+    `You can also call ${company.phone} or use Schedule Now.`
+  );
+}
+
+function bbbReply() {
+  return (
+    `${company.shortName} is a ${company.bbb.wording}. ` +
+    `Call ${company.phone} or use Schedule Now if you need a visit.`
+  );
+}
+
+function specialsReply() {
+  return SPECIALS_WORDING;
+}
+
+function sprayFoamReply() {
+  return `${SPRAY_FOAM_WORDING}.`;
+}
+
+function takeMessageForKevinReply(topic) {
+  return (
+    `I can't promise ${topic} from here. ` +
+    `I can take a message for Kevin. What's a good name to start? ${leadSkipHint()}`
+  );
+}
+
+function appointmentLookupReply() {
+  return (
+    `For your own existing appointment, you can verify your name, phone, and service address, ` +
+    `or leave a message for Kevin. I never share another customer's information. ` +
+    `Call ${company.phone} if you'd rather talk with the office.`
   );
 }
 
@@ -255,7 +294,7 @@ function membershipsReply(message) {
       text:
         intro +
         `For Comfort and Elite details beyond the published prices, see ${company.membershipsUrl} ` +
-        `or leave a callback and someone from ${company.shortName} can walk you through it. ` +
+        `or leave a message for Kevin. ` +
         `Published prices: Essentials ($${m.Essentials.monthly}/mo or $${m.Essentials.yearly}/yr), ` +
         `Comfort ($${m.Comfort.monthly}/mo or $${m.Comfort.yearly}/yr), ` +
         `Elite ($${m.Elite.monthly}/mo or $${m.Elite.yearly}/yr).`,
@@ -769,7 +808,7 @@ export async function processMessage(message, session = {}) {
     case "faq_co_test":
       reply =
         `A CO detector should be tested about once a month and replaced per the maker's date on the unit. ` +
-        `If yours is beeping for no clear reason, treat it as urgent — leave and call 911 or the gas company, then ${company.phone}.`;
+        `If yours is beeping for no clear reason, treat it as urgent — leave immediately and call 911 or your gas utility from outside, then ${company.phone}.`;
       actions = [phoneAction()];
       break;
     case "hours":
@@ -782,6 +821,38 @@ export async function processMessage(message, session = {}) {
       break;
     case "phone":
       reply = phoneReply();
+      actions = [phoneAction(), scheduleAction()];
+      break;
+    case "email":
+      reply = emailReply();
+      actions = [phoneAction(), scheduleAction()];
+      break;
+    case "bbb":
+      reply = bbbReply();
+      actions = [phoneAction(), scheduleAction()];
+      break;
+    case "specials":
+      reply = specialsReply();
+      actions = [scheduleAction(), phoneAction()];
+      break;
+    case "spray_foam":
+      reply = sprayFoamReply();
+      actions = [scheduleAction(), phoneAction()];
+      break;
+    case "lake_cabin_care":
+      return finalize(
+        takeMessageForKevinReply("Lake Cabin Care"),
+        { ...clearAllForms(), leadStep: "name" },
+        leadActions(),
+      );
+    case "edge_service":
+      return finalize(
+        takeMessageForKevinReply("that service"),
+        { ...clearAllForms(), leadStep: "name" },
+        leadActions(),
+      );
+    case "appointment_lookup":
+      reply = appointmentLookupReply();
       actions = [phoneAction(), scheduleAction()];
       break;
     case "service_area":
@@ -879,6 +950,8 @@ export function getCompany() {
 
 export {
   ESSENTIALS_PITCH,
+  SPECIALS_WORDING,
+  SPRAY_FOAM_WORDING,
   LEADS_PATH,
   BOOKING_SOURCE,
   BOOKING_EMAIL_SUBJECT,

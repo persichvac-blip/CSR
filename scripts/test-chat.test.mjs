@@ -10,6 +10,8 @@ import {
   processMessage,
   getCompany,
   ESSENTIALS_PITCH,
+  SPECIALS_WORDING,
+  SPRAY_FOAM_WORDING,
   LEADS_PATH,
   BOOKING_SOURCE,
   BOOKING_EMAIL_SUBJECT,
@@ -119,7 +121,7 @@ describe("greeting", () => {
 describe("NAP and hours", () => {
   test("location uses public Madison address only", async () => {
     const { reply: text } = await reply("Where are you located?");
-    expect(text).toContain("1317 John Deere Cir, Madison SD");
+    expect(text).toContain("1317 John Deere Cir, Madison, SD 57042");
     expect(text.toLowerCase()).not.toContain("colman");
     expect(text).not.toMatch(/box|po box|mailing/i);
   });
@@ -490,6 +492,154 @@ describe("install facts", () => {
   });
 });
 
+describe("Dec 18 2026 finalized rules", () => {
+  test("company knowledge has ZIP, public email, BBB, and policy fields", () => {
+    expect(company.address).toBe("1317 John Deere Cir, Madison, SD 57042");
+    expect(company.email).toBe("persichvac@gmail.com");
+    expect(company.bbb.wording).toBe("BBB Accredited Business since Oct 7, 2026");
+    expect(company.bbb.since).toBe("Oct 7, 2026");
+    expect(company.specialsWording).toBe(
+      "Free replacement estimate — Kevin can share current specials.",
+    );
+    expect(company.noLongerOffered.sprayFoam).toBe(
+      "Persic Heating & Air no longer offers spray foam services",
+    );
+    expect(company.edgeServices.services).toEqual([
+      "electrical-only",
+      "commercial new-build",
+      "gas fireplaces",
+    ]);
+    expect(company.lakeCabinCare.promote).toBe(false);
+  });
+
+  test("location reply includes ZIP 57042 and never Colman", async () => {
+    const { reply: text } = await reply("What's your address?");
+    expect(text).toContain("57042");
+    expect(text).toContain("1317 John Deere Cir, Madison, SD 57042");
+    expect(text.toLowerCase()).not.toContain("colman");
+  });
+
+  test("public email is shared when asked", async () => {
+    expect(detectIntent("What's your email?")).toBe("email");
+    const { reply: text } = await reply("What's your email address?");
+    expect(text).toContain("persichvac@gmail.com");
+    expect(text).not.toMatch(/0954|864-6346/);
+  });
+
+  test("BBB accredited since Oct 7, 2026 when asked", async () => {
+    expect(detectIntent("Are you BBB accredited?")).toBe("bbb");
+    const { reply: text } = await reply("Are you a BBB Accredited Business?");
+    expect(text).toMatch(/BBB Accredited Business since Oct 7, 2026/);
+  });
+
+  test("specials wording is exact and never quotes expired offers", async () => {
+    expect(SPECIALS_WORDING).toBe(
+      "Free replacement estimate — Kevin can share current specials.",
+    );
+    for (const msg of [
+      "Do you have any specials?",
+      "Any discounts right now?",
+      "What offers do you have?",
+      "Is the November 2026 special still on?",
+      "What's the $160 Fall Special?",
+    ]) {
+      expect(detectIntent(msg)).toBe("specials");
+      const { reply: text } = await reply(msg);
+      expect(text).toContain(
+        "Free replacement estimate — Kevin can share current specials.",
+      );
+      expect(text).not.toMatch(/\$160|November 2026 system special|ended Nov 30/i);
+      expect(text).not.toMatch(/\$\d/);
+    }
+  });
+
+  test("spray foam is no longer offered", async () => {
+    expect(detectIntent("Do you still do spray foam?")).toBe("spray_foam");
+    const { reply: text } = await reply("Do you offer spray foam insulation?");
+    expect(text).toContain(SPRAY_FOAM_WORDING);
+    expect(text).toMatch(
+      /Persic Heating & Air no longer offers spray foam services/,
+    );
+    expect(text).not.toMatch(/\$\d/);
+  });
+
+  test("Lake Cabin Care is message-only for Kevin", async () => {
+    expect(detectIntent("Tell me about Lake Cabin Care")).toBe("lake_cabin_care");
+    const r = await reply("When does Lake Cabin Care launch and what does it cost?");
+    expect(r.reply.toLowerCase()).toMatch(/message for kevin/);
+    expect(r.reply.toLowerCase()).not.toMatch(/launch|price|\$\d|per month|sign up/);
+    expect(r.session.leadStep).toBe("name");
+  });
+
+  test("edge services are not promised; take a message for Kevin", async () => {
+    for (const msg of [
+      "Can you do electrical-only work?",
+      "Do you handle commercial new-build HVAC?",
+      "Can you install a gas fireplace?",
+    ]) {
+      expect(detectIntent(msg)).toBe("edge_service");
+      const r = await reply(msg);
+      expect(r.reply.toLowerCase()).toMatch(/can't promise|cannot promise/);
+      expect(r.reply.toLowerCase()).toMatch(/message for kevin/);
+      expect(r.reply.toLowerCase()).not.toMatch(/yes,? we (do|can|install)/);
+      expect(r.session.leadStep).toBe("name");
+    }
+  });
+
+  test("appointment lookup verifies own details and never shares other customers", async () => {
+    expect(detectIntent("Can you look up my appointment?")).toBe(
+      "appointment_lookup",
+    );
+    const { reply: text } = await reply(
+      "What's the appointment time for Jane Other at 999 Other St?",
+    );
+    expect(detectIntent("When is my appointment?")).toBe("appointment_lookup");
+    const own = await reply("When is my appointment?");
+    expect(own.reply.toLowerCase()).toMatch(/your own existing appointment/);
+    expect(own.reply.toLowerCase()).toMatch(/name, phone, and service address/);
+    expect(own.reply.toLowerCase()).toMatch(/message for kevin/);
+    expect(own.reply.toLowerCase()).toMatch(/never share another customer/);
+    expect(own.reply).not.toMatch(/Jane Other|999 Other/);
+    expect(text).not.toMatch(/Jane Other|999 Other/);
+  });
+
+  test("gas and CO replies say leave immediately and call 911 or gas utility from outside", async () => {
+    const gas = await reply("I smell gas");
+    expect(gas.reply.toLowerCase()).toMatch(/leave immediately|leave the house immediately/);
+    expect(gas.reply.toLowerCase()).toMatch(/911/);
+    expect(gas.reply.toLowerCase()).toMatch(/gas utility/);
+    expect(gas.reply.toLowerCase()).toMatch(/from outside|once outside/);
+    const co = await reply("carbon monoxide alarm");
+    expect(co.reply.toLowerCase()).toMatch(/leave immediately/);
+    expect(co.reply.toLowerCase()).toMatch(/911/);
+    expect(co.reply.toLowerCase()).toMatch(/gas utility/);
+    expect(co.reply.toLowerCase()).toMatch(/from outside/);
+  });
+
+  test("existing membership, install, and safety rules stay intact", async () => {
+    const memberships = await reply("What memberships do you offer?");
+    expect(memberships.reply).toMatch(/Comfort \(\$27\/mo or \$297\/yr\)/);
+    expect(memberships.reply).toMatch(/Elite \(\$38\/mo or \$418\/yr\)/);
+    const essentials = await reply("What does Essentials include?");
+    expect(essentials.reply).toBe(
+      "Essentials members get 2 maintenance visits a year, priority scheduling, and 10% off repairs for $16/mo or $176/yr.",
+    );
+    const retired = await reply("Do you still have Comfort Club?");
+    expect(retired.reply).not.toMatch(/Comfort Club|Priority Elite/);
+    const install = await reply("Do you install customer-supplied equipment or do labor-only installs?");
+    expect(install.reply.toLowerCase()).toMatch(/labor-only|customer-supplied/);
+    expect(install.reply.toLowerCase()).toMatch(/5-year labor warranty/);
+    const scan = [
+      memberships.reply,
+      essentials.reply,
+      retired.reply,
+      install.reply,
+    ].join(" ");
+    expect(scan).not.toMatch(/0954|864-6346/);
+    expect(scan.toLowerCase()).not.toContain("colman");
+  });
+});
+
 describe("displayName", () => {
   test("company displayName is Cadence", () => {
     expect(company.displayName).toBe("Cadence");
@@ -508,7 +658,7 @@ describe("hours location phone actions", () => {
 
   test("where are you / what's your number use official NAP only", async () => {
     const loc = await reply("Where are you?");
-    expect(loc.reply).toContain("1317 John Deere Cir, Madison SD");
+    expect(loc.reply).toContain("1317 John Deere Cir, Madison, SD 57042");
     expect(loc.reply.toLowerCase()).not.toContain("colman");
     const phone = await reply("What's your number?");
     expect(phone.reply).toContain("(605) 531-0945");
@@ -1314,7 +1464,7 @@ describe("Cadence suite scan", () => {
     expect(hours.reply).toMatch(/Central/);
     expect(hours.reply).toContain("(605) 531-0945");
     const loc = await reply("Where are you?");
-    expect(loc.reply).toContain("1317 John Deere Cir, Madison SD");
+    expect(loc.reply).toContain("1317 John Deere Cir, Madison, SD 57042");
     expect(loc.reply.toLowerCase()).not.toContain("colman");
     const phones =
       `${hours.reply} ${loc.reply}`.match(/\(\d{3}\) \d{3}-\d{4}/g) || [];
